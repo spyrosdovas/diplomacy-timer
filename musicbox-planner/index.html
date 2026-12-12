@@ -146,6 +146,7 @@ pre{background:var(--field);border:1px solid var(--line);border-radius:12px;padd
     <label class="field"><span>Text on the front of the base</span><input id="txt" type="text" maxlength="28" autocomplete="off"></label>
     <div class="field"><span>Font</span><div class="seg" id="fonts"></div></div>
     <label class="field"><span>Letter size: <b id="sizev"></b></span><input id="size" type="range" min="6" max="20" step="1"></label>
+    <div class="field"><span>Beside the text</span><div class="seg" id="deco"></div></div>
     <div class="field"><span>How it is made</span><div class="seg" id="methods"></div></div>
     <div class="part" id="inlayRow"></div>
     <ul class="msgs" id="textMsgs"></ul>
@@ -275,7 +276,7 @@ const stockTxt=f=>f.g==null?'stock not tracked':f.g<=0?`out of stock (${f.g} g)`
 const swBtn=(l,f,k)=>`<button type="button" class="${f.g!=null&&f.g<=0?'out':''}" style="background-color:${f.h}" title="${esc(f.f)} · ${stockTxt(f)}" aria-label="${l}: ${esc(f.n)}, ${stockTxt(f)}" aria-pressed="${S.pal[k]===f.h}" data-h="${f.h}"></button>`;
 
 /* ---------- state ---------- */
-let S={v:2,pal:{...PRESETS['Evita pink']},text:{str:'Εβίτα',font:'Comfortaa',size:12,method:'engrave'},song:{id:'elise',text:FE,tr:0,fold:false},bpm:84,sound:'pla',swap:false,bed:250,tab:'look'};
+let S={v:2,pal:{...PRESETS['Evita pink']},text:{str:'Εβίτα',deco:'hearts',font:'Comfortaa',size:12,method:'engrave'},song:{id:'elise',text:FE,tr:0,fold:false},bpm:84,sound:'pla',swap:false,bed:250,tab:'look'};
 let plan=null,T=0,playing=false,starN=new Float64Array(PINS),flash=new Float64Array(PINS).fill(-9),lastNow=0,tapeDrag=null;
 
 /* ---------- song parsing & splitting (same rules as songstrip.py) ---------- */
@@ -383,25 +384,32 @@ function gear(c,x,y,r,n,a,col){
  c.closePath();c.fillStyle=col;c.fill();c.strokeStyle='rgba(0,0,0,.3)';c.lineWidth=.3;c.stroke();
  c.beginPath();c.arc(0,0,r*.35,0,2*PI);c.fillStyle=shade(col,lum(col)<.3?.25:-.2);c.fill();c.restore();
 }
+/* hearts beside the text: height 0.8 of the letter size, gap 0.35 of it */
+function heart(c,cx,cy,h){const W=h*1.15,x=cx,y=cy-h/2;c.beginPath();c.moveTo(x,y+h*.28);
+ c.bezierCurveTo(x-W*.05,y-h*.04,x-W*.5,y-h*.04,x-W*.5,y+h*.3);c.bezierCurveTo(x-W*.5,y+h*.58,x-W*.12,y+h*.76,x,y+h);
+ c.bezierCurveTo(x+W*.12,y+h*.76,x+W*.5,y+h*.58,x+W*.5,y+h*.3);c.bezierCurveTo(x+W*.5,y-h*.04,x+W*.05,y-h*.04,x,y+h*.28);c.closePath()}
+function markGeom(c,t,px){const w=c.measureText(t.str).width;if(t.deco!=='hearts')return {w,total:w,hs:0};const hs=px*.8,gap=px*.35;return {w,total:w+2*(gap+hs*1.15),hx:w/2+gap+hs*1.15/2,hs}}
+function markOps(c,t,x,y,px){const g=markGeom(c,t,px),hy=y-px*.04,H=(dx,dy,f)=>{if(!g.hs)return;for(const sx of [-1,1]){heart(c,x+sx*g.hx+dx,hy+dy,g.hs);f()}};
+ return {g,fill:(dx=0,dy=0)=>{c.fillText(t.str,x+dx,y+dy);H(dx,dy,()=>c.fill())},stroke:(dx=0,dy=0)=>{c.strokeText(t.str,x+dx,y+dy);H(dx,dy,()=>c.stroke())}}}
 function drawText(c,x,y,maxW){
  const t=S.text,P=S.pal;if(!t.str.trim())return null;
  const f=FONTS.find(f=>f[0]===t.font)||FONTS[0];
  c.font=fontCss(f,t.size);c.textAlign='center';c.textBaseline='middle';
- const w=c.measureText(t.str).width;
+ const o=markOps(c,t,x,y,t.size),w=o.g.total;
  if(t.method==='engrave'){
-  c.fillStyle=shade(P.base,lum(P.base)<.35?.35:-.32);c.fillText(t.str,x,y);
-  c.save();c.globalAlpha=.35;c.fillStyle='#000';c.fillText(t.str,x,y-.35);c.restore();
-  c.fillStyle=shade(P.base,lum(P.base)<.35?.2:-.18);c.fillText(t.str,x,y+.15);
+  c.fillStyle=shade(P.base,lum(P.base)<.35?.35:-.32);o.fill(0,0);
+  c.save();c.globalAlpha=.35;c.fillStyle='#000';o.fill(0,-.35);c.restore();
+  c.fillStyle=shade(P.base,lum(P.base)<.35?.2:-.18);o.fill(0,.15);
  }else if(t.method==='raise'){
-  c.fillStyle='rgba(0,0,0,.28)';c.fillText(t.str,x+.6,y+.7);
-  c.fillStyle=shade(P.base,lum(P.base)>.85?-.05:.12);c.fillText(t.str,x,y);
-  c.strokeStyle=shade(P.base,-.25);c.lineWidth=.18;c.strokeText(t.str,x,y);
- }else{c.fillStyle=P.ink;c.fillText(t.str,x,y);c.strokeStyle='rgba(0,0,0,.15)';c.lineWidth=.12;c.strokeText(t.str,x,y)}
+  c.fillStyle='rgba(0,0,0,.28)';o.fill(.6,.7);
+  c.fillStyle=shade(P.base,lum(P.base)>.85?-.05:.12);o.fill(0,0);
+  c.strokeStyle=shade(P.base,-.25);c.lineWidth=.18;o.stroke(0,0);
+ }else{c.fillStyle=P.ink;o.fill(0,0);c.strokeStyle='rgba(0,0,0,.15)';c.lineWidth=.12;o.stroke(0,0)}
  return w;
 }
 let textW=0;
 const mctx=document.createElement('canvas').getContext('2d');
-function measure(){const t=S.text,f=FONTS.find(f=>f[0]===t.font)||FONTS[0];if(!t.str.trim())return textW=0;mctx.font=fontCss(f,t.size);return textW=mctx.measureText(t.str).width}
+function measure(){const t=S.text,f=FONTS.find(f=>f[0]===t.font)||FONTS[0];if(!t.str.trim())return textW=0;mctx.font=fontCss(f,t.size);return textW=markGeom(mctx,t,t.size).total}
 function drawBox(now){
  const [W,H]=fit(bx),c=bc,P=S.pal,s=Math.min(W/130,H/118);
  c.setTransform(dpr,0,0,dpr,0,0);c.clearRect(0,0,W,H);
@@ -478,8 +486,8 @@ const V=(()=>{
  const scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(34,1,1,3000);
  cam.position.set(118,138,188);
  const ctl=new THREE.OrbitControls(cam,cv);ctl.target.set(0,42,0);ctl.enableDamping=true;ctl.minDistance=110;ctl.maxDistance=650;ctl.maxPolarAngle=1.45;ctl.update();
- scene.add(new THREE.HemisphereLight(0xffffff,0x334433,.75));
- const sun=new THREE.DirectionalLight(0xffffff,.85);sun.position.set(-120,260,160);sun.castShadow=true;
+ scene.add(new THREE.HemisphereLight(0xffffff,0x334433,.5));
+ const sun=new THREE.DirectionalLight(0xffffff,.72);sun.position.set(-120,260,160);sun.castShadow=true;
  sun.shadow.mapSize.set(2048,2048);Object.assign(sun.shadow.camera,{left:-170,right:170,top:170,bottom:-170,near:50,far:700});sun.shadow.bias=-.0002;sun.shadow.normalBias=.6;scene.add(sun);
  const fill=new THREE.DirectionalLight(0xffffff,.25);fill.position.set(200,80,-120);scene.add(fill);
  const desk=new THREE.Mesh(new THREE.PlaneGeometry(3000,3000),new THREE.MeshStandardMaterial({roughness:1}));desk.rotation.x=-Math.PI/2;desk.receiveShadow=true;scene.add(desk);
@@ -563,10 +571,10 @@ const V=(()=>{
   const t=S.text,P=S.pal,c=tctx,k=16;c.clearRect(0,0,1600,416);
   if(!t.str.trim()){ttex.needsUpdate=true;return}
   const f=FONTS.find(f=>f[0]===t.font)||FONTS[0];c.font=fontCss(f,t.size*k);c.textAlign='center';c.textBaseline='middle';
-  const x=800,y=208,dark=lum(P.base)<.35;
-  if(t.method==='engrave'){c.fillStyle=shade(P.base,dark?.3:-.3);c.fillText(t.str,x,y);c.save();c.globalCompositeOperation='source-atop';c.fillStyle='rgba(0,0,0,.35)';c.fillText(t.str,x,y+6);c.restore()}
-  else if(t.method==='raise'){c.fillStyle='rgba(0,0,0,.3)';c.fillText(t.str,x+8,y+10);c.fillStyle=shade(P.base,lum(P.base)>.85?-.06:.12);c.fillText(t.str,x,y);c.lineWidth=2;c.strokeStyle=shade(P.base,-.25);c.strokeText(t.str,x,y)}
-  else{c.fillStyle=P.ink;c.fillText(t.str,x,y)}
+  const x=800,y=208,dark=lum(P.base)<.35,o=markOps(c,t,x,y,t.size*k);
+  if(t.method==='engrave'){c.fillStyle=shade(P.base,dark?.3:-.3);o.fill(0,0);c.save();c.globalCompositeOperation='source-atop';c.fillStyle='rgba(0,0,0,.35)';o.fill(0,6);c.restore()}
+  else if(t.method==='raise'){c.fillStyle='rgba(0,0,0,.3)';o.fill(8,10);c.fillStyle=shade(P.base,lum(P.base)>.85?-.06:.12);o.fill(0,0);c.lineWidth=2;c.strokeStyle=shade(P.base,-.25);o.stroke(0,0)}
+  else{c.fillStyle=P.ink;o.fill(0,0)}
   ttex.needsUpdate=true;
  }
  function sync(){
@@ -667,11 +675,13 @@ document.addEventListener('input',e=>{if(e.target.dataset.c)setCol(e.target.data
 function renderText(){
  const gk=GREEK.test(S.text.str);
  $('#fonts').innerHTML=FONTS.map(([f,w,g,st])=>`<button type="button" data-f="${f}" aria-pressed="${S.text.font===f}"${gk&&!g?' class="nogreek" title="No Greek letters"':''} style="font-family:'${f}';font-weight:${w};font-style:${st||'normal'}">${f}${g?' <small>Ελ</small>':''}</button>`).join('');
+ $('#deco').innerHTML=[['none','Nothing'],['hearts','♥ Hearts ♥']].map(([k,l])=>`<button type="button" data-d="${k}" aria-pressed="${(S.text.deco||'none')===k}">${l}</button>`).join('');
  $('#methods').innerHTML=METHODS.map(([k,l])=>`<button type="button" data-m="${k}" aria-pressed="${S.text.method===k}">${l}</button>`).join('');
  $('#sizev').textContent=S.text.size+' mm';
  renderInlay();
 }
 $('#fonts').onclick=e=>{const b=e.target.closest('button');if(!b)return;S.text.font=b.dataset.f;loadFont();renderText();renderPlan();save()};
+$('#deco').onclick=e=>{const b=e.target.closest('button');if(!b)return;S.text.deco=b.dataset.d;renderText();renderPlan();save()};
 $('#methods').onclick=e=>{const b=e.target.closest('button');if(!b)return;S.text.method=b.dataset.m;renderText();renderPlan();save()};
 $('#txt').oninput=e=>{const was=GREEK.test(S.text.str);S.text.str=e.target.value;if(GREEK.test(S.text.str)!==was)renderText();loadFont();renderPlan();save()};
 $('#size').oninput=e=>{S.text.size=+e.target.value;$('#sizev').textContent=S.text.size+' mm';renderPlan();save()};
@@ -717,14 +727,14 @@ function renderPlan(){
  $('#filaments').innerHTML=need.map(u=>{const f=filOf(u.h),short=f&&f.g!=null&&u.g>f.g;return `<dt><span class="chip" style="background:${u.h}"></span>${esc(filName(u.h))}</dt><dd>${esc(u.parts.join(', '))}<br><span class="${short?'bad':'note'}">about ${Math.ceil(u.g)} g · ${f?stockTxt(f):'not one of your filaments'}${short?', not enough':''}</span></dd>`}).join('')+`<dt>Colours</dt><dd>${need.length}, about ${Math.ceil(need.reduce((a,u)=>a+u.g,0))} g in all</dd>`;
  $('#colMsgs').innerHTML=colMsgs(need);
  const f=FONTS.find(f=>f[0]===S.text.font),m=METHODS.find(m=>m[0]===S.text.method);
- $('#textSum').innerHTML=S.text.str.trim()?`<dt>Text</dt><dd>“${esc(S.text.str)}”</dd><dt>Font</dt><dd>${esc(f[0])}</dd><dt>Size</dt><dd>${S.text.size} mm, about ${textW.toFixed(0)} mm wide</dd><dt>Method</dt><dd>${esc(m[1])}: ${esc(m[2])}</dd>`:'<dt>Text</dt><dd>None</dd>';
+ $('#textSum').innerHTML=S.text.str.trim()?`<dt>Text</dt><dd>“${esc(S.text.str)}”</dd>${S.text.deco==='hearts'?'<dt>Beside</dt><dd>A heart on each side</dd>':''}<dt>Font</dt><dd>${esc(f[0])}</dd><dt>Size</dt><dd>${S.text.size} mm, about ${textW.toFixed(0)} mm wide</dd><dt>Method</dt><dd>${esc(m[1])}: ${esc(m[2])}</dd>`:'<dt>Text</dt><dd>None</dd>';
  $('#textMsgs').innerHTML=textMsgs();
  if(V)V.sync();
  const songName=(SONGS.find(s=>s.id===S.song.id)||{name:'My song'}).name;
  const spec=[`MUSIC BOX SPEC`,`Printer bed: ${S.bed===250?'P2S (256 mm)':'A1 mini (180 mm)'}`,``,`COLOURS`,
   ...PARTS.map(([k,l])=>`${l}: ${filFull(P[k])} (${P[k]})`),
   ``,`FILAMENT USE (estimate, 10% margin)`,...need.map(u=>`${filFull(u.h)}: about ${Math.ceil(u.g)} g`),
-  ``,`TEXT ON BASE`,S.text.str.trim()?`"${S.text.str}", ${f[0]}, ${S.text.size} mm, ${m[1].toLowerCase()}${S.text.method==='inlay'?` in ${filFull(P.ink)} (${P.ink})`:''}, about ${textW.toFixed(0)} mm wide`:'none',
+  ``,`TEXT ON BASE`,S.text.str.trim()?`"${S.text.str}"${S.text.deco==='hearts'?` with a heart on each side (${(S.text.size*.8).toFixed(1)} mm tall, ${(S.text.size*.35).toFixed(1)} mm from the text)`:''}, ${f[0]}, ${S.text.size} mm, ${m[1].toLowerCase()}${S.text.method==='inlay'?` in ${filFull(P.ink)} (${P.ink})`:''}, about ${textW.toFixed(0)} mm wide`:'none',
   ``,`SONG: ${songName}${S.song.tr?`, transposed ${S.song.tr>0?'+':''}${S.song.tr}`:''}${S.song.fold?', out-of-range notes moved by octaves':''}`,
   `${plan.strips.length} strip(s): ${plan.strips.map(s=>s.mm.toFixed(0)+' mm').join(', ')}`,``,S.song.text.trim()].join('\n');
  $('#spec').textContent=spec;
