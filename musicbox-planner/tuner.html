@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="el">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Κουρδιστήρι για το χτένι</title>
+<style>
+:root{--bg:#fbf7f9;--card:#fff;--ink:#2b2230;--mut:#76687c;--line:#e6dbe3;--acc:#b0306e;--ok:#2f8f4e;--mid:#c77c0e;--bad:#c63a3a}
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink)}
+main{max-width:760px;margin:0 auto;padding:16px}
+h1{font-size:1.45rem;margin:.2em 0 .1em}
+h2{font-size:1.05rem;margin:0 0 .6em}
+p{margin:.4em 0}
+.mut{color:var(--mut);font-size:.92rem}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin:12px 0}
+button,select{font:inherit;min-height:44px;border-radius:12px;border:1px solid var(--line);background:#fff;color:var(--ink);padding:0 14px}
+button.main{background:var(--acc);color:#fff;border-color:var(--acc);font-weight:600}
+button:disabled{opacity:.45}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.grow{flex:1}
+label.chk{display:flex;gap:8px;align-items:center;min-height:44px}
+#meter{height:10px;border-radius:5px;background:#eee;overflow:hidden}
+#meterBar{height:100%;width:0;background:var(--acc);transition:width .08s}
+#readout{text-align:center;padding:6px 0}
+#hz{font-size:2.6rem;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+#note{font-size:1.05rem}
+#msg{min-height:1.5em;font-weight:600}
+#spec{width:100%;height:110px;display:block;background:#faf5f8;border-radius:10px}
+.tooth{display:flex;align-items:center;gap:10px}
+.tooth .big{font-size:1.35rem;font-weight:700}
+.nav{width:52px;font-size:1.3rem}
+#chips{display:grid;grid-template-columns:repeat(auto-fill,minmax(52px,1fr));gap:6px;margin-top:10px}
+#chips button{min-height:44px;padding:2px 0;font-size:.8rem;line-height:1.1}
+#chips button b{display:block;font-size:.95rem}
+#chips button.cur{outline:3px solid var(--acc);outline-offset:-1px}
+#chips button.ok{background:#e7f5ec}
+#chips button.mid{background:#fdf0dc}
+#chips button.bad{background:#fbe3e3}
+#meas{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0;min-height:36px}
+#meas span{display:inline-flex;align-items:center;gap:4px;background:#f3eef1;border-radius:999px;padding:4px 4px 4px 10px;font-variant-numeric:tabular-nums}
+#meas span button{min-height:28px;height:28px;width:28px;padding:0;border-radius:50%;border:0;background:#e4d9df}
+#meas span.warn{background:#fdf0dc}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:.92rem}
+th,td{padding:5px 4px;border-bottom:1px solid var(--line);text-align:right}
+th:nth-child(-n+2),td:nth-child(-n+2){text-align:left}
+td.ok{color:var(--ok);font-weight:600}td.mid{color:var(--mid);font-weight:600}td.bad{color:var(--bad);font-weight:600}
+#summary{font-weight:600}
+.hint{background:#fff6fa;border-left:4px solid var(--acc);padding:8px 10px;border-radius:8px}
+</style>
+</head>
+<body>
+<main>
+<h1>Κουρδιστήρι για το χτένι</h1>
+<p class="mut">Για τα δόντια του κουτιού μουσικής. Ο ήχος τους είναι σύντομος και σιγανός, οπότε η σελίδα περιμένει το χτύπημα, αναλύει τα πρώτα κλάσματα του δευτερολέπτου και κρατάει τη συχνότητα.</p>
+
+<div class="card">
+ <h2>1. Ρυθμίσεις</h2>
+ <div class="row">
+  <select id="comb" class="grow" aria-label="Ποιο χτένι">
+   <option value="tuned">Κουρδισμένο χτένι (comb_tuned)</option>
+   <option value="orig">Αρχικό χτένι της Moeya</option>
+  </select>
+  <button id="start" class="main">🎤 Ξεκίνα το μικρόφωνο</button>
+ </div>
+ <p class="mut" id="startNote">Θα σου ζητηθεί άδεια για το μικρόφωνο. Βάλε το κινητό 5–10 εκατοστά από το χτένι, σε ήσυχο δωμάτιο.</p>
+ <div id="meter" aria-hidden="true"><div id="meterBar"></div></div>
+</div>
+
+<div class="card">
+ <h2>2. Χτύπα το δόντι</h2>
+ <div class="tooth">
+  <button class="nav" id="prev" aria-label="Προηγούμενο δόντι">◀</button>
+  <div class="grow">
+   <div class="big" id="toothName">Δόντι 1 · G4</div>
+   <div class="mut" id="toothExp"></div>
+  </div>
+  <button class="nav" id="next" aria-label="Επόμενο δόντι">▶</button>
+ </div>
+ <div id="readout">
+  <div id="hz">–</div>
+  <div id="note" class="mut">&nbsp;</div>
+  <div id="msg"></div>
+ </div>
+ <canvas id="spec" width="700" height="110" aria-label="Φάσμα του τελευταίου χτυπήματος"></canvas>
+ <div id="meas" aria-live="polite"></div>
+ <div class="row">
+  <label class="chk grow"><input type="checkbox" id="auto" checked> Πήγαινε μόνο του στο επόμενο δόντι μετά από 3 ίδιες μετρήσεις</label>
+ </div>
+ <button id="test">🔊 Δοκιμαστικός ήχος</button>
+ <p class="mut">Παίζει από το ηχείο έναν ήχο σαν δόντι, για να δεις ότι το μικρόφωνο ακούει. Δεν καταγράφεται.</p>
+ <div id="chips"></div>
+</div>
+
+<div class="card">
+ <h2>3. Αποτελέσματα</h2>
+ <p id="summary" class="mut">Δεν υπάρχουν ακόμη μετρήσεις.</p>
+ <table>
+  <thead><tr><th>Δόντι</th><th>Νότα</th><th>Hz</th><th>Απόκλιση</th></tr></thead>
+  <tbody id="tbody"></tbody>
+ </table>
+ <p class="mut">Απόκλιση σε cents (100 = ένα ημιτόνιο), σε σχέση με τα υπόλοιπα δόντια. Πράσινο έως 10, πορτοκαλί έως 25, κόκκινο πάνω από 25.</p>
+ <div class="row">
+  <button id="copy" class="main">📋 Αντιγραφή για να μου τα στείλεις</button>
+  <button id="dl">⬇︎ Κατέβασμα .txt</button>
+  <button id="reset">Μηδενισμός</button>
+ </div>
+ <p id="copyMsg" class="mut"></p>
+</div>
+
+<div class="card hint">
+ <p><b>Πώς:</b> διάλεξε το δόντι, χτύπα το απαλά με το νύχι στην άκρη του και άφησέ το να ηχήσει. Κάνε 3 χτυπήματα για κάθε δόντι. Αν ο ήχος δεν πιάνεται, πλησίασε το μικρόφωνο ή κάνε πιο ήσυχο τον χώρο.</p>
+ <p class="mut">Στο κινητό το μικρόφωνο είναι συνήθως κάτω, δίπλα στη θύρα φόρτισης.</p>
+</div>
+</main>
+
+<script>
+'use strict';
+const NAMES=['G4','G#4','A4','A#4','B4','C5','C#5','D5','D#5','E5','F5','F#5','G5','G#5','A5','A#5','B5','C6','C#6','D6','D#6','E6','F6','F#6','G6'];
+// pitch each tooth should give by the beam model (PLA, E = 3.5 GPa); only used to know where to listen
+const EXPECTED={
+ tuned:[424.8,449.7,476.9,505.0,535.0,566.8,599.9,636.5,674.2,713.9,756.7,801.4,849.1,899.6,953.3,1010.2,1069.2,1133.1,1200.8,1272.6,1348.4,1428.2,1512.5,1604.2,1697.6],
+ orig:[419.9,454.2,486.0,519.0,549.6,580.8,614.4,627.2,662.6,697.2,744.9,780.6,844.4,881.3,946.1,994.9,1060.7,1124.0,1194.8,1272.6,1360.3,1423.1,1524.0,1638.7,1714.5]};
+const ET=i=>392*Math.pow(2,i/12);                      // equal temperament from G4 = 392 Hz
+const cents=(f,r)=>1200*Math.log2(f/r);
+const $=id=>document.getElementById(id);
+const KEY='combTuner.v1';
+
+/* ---------- state ---------- */
+let S={comb:'tuned',cur:0,auto:true,data:{tuned:{},orig:{}}};
+try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&s.data)S=Object.assign(S,s)}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const meas=i=>S.data[S.comb][i]||[];
+const median=a=>{const b=[...a].sort((x,y)=>x-y),n=b.length;return n?(n%2?b[(n-1)/2]:(b[n/2-1]+b[n/2])/2):NaN};
+const result=i=>{const m=meas(i);return m.length?median(m.map(x=>x.f)):NaN};
+// how far the whole comb sits from the model: the median ratio over the measured teeth
+function scale(){const r=[];for(let i=0;i<25;i++){const f=result(i);if(f)r.push(f/EXPECTED[S.comb][i])}return r.length?{s:median(r),n:r.length}:{s:1,n:0}}
+// how far the whole comb sits from G4 = 392 Hz, and each tooth from the rest
+function offsets(){const c=[];for(let i=0;i<25;i++){const f=result(i);if(f)c.push(cents(f,ET(i)))}return c.length?median(c):0}
+const grade=d=>Math.abs(d)<=10?'ok':Math.abs(d)<=25?'mid':'bad';
+const fmtC=d=>(d>=0?'+':'−')+Math.abs(d).toFixed(0);
+function nearest(f){const n=12*Math.log2(f/440)+69,r=Math.round(n),nm=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'][((r%12)+12)%12]+(Math.floor(r/12)-1);return nm+' '+fmtC(100*(n-r))+' cents'}
+
+/* ---------- UI ---------- */
+function range(i){
+ const sc=scale(),e=EXPECTED[S.comb][i]*sc.s;
+ // until two teeth are measured the material is unknown: listen wide (the model allows -290..+30 cents)
+ return sc.n>=2?[e*Math.pow(2,-300/1200),e*Math.pow(2,300/1200),e]:[e*Math.pow(2,-900/1200),e*Math.pow(2,600/1200),e]}
+function draw(){
+ const i=S.cur,sc=scale();
+ $('toothName').textContent=`Δόντι ${i+1} · ${NAMES[i]}`;
+ const e=EXPECTED[S.comb][i]*sc.s;
+ $('toothExp').textContent=(sc.n>=2?'Αναμένεται περίπου ':'Αναμένεται κοντά στα ')+e.toFixed(0)+' Hz'+(i===0?' · το μακρύτερο δόντι':i===24?' · το κοντύτερο δόντι':'');
+ $('prev').disabled=i===0;$('next').disabled=i===24;
+ const m=meas(i),med=result(i);
+ $('meas').innerHTML=m.length?'':'<span class="mut" style="background:none;padding:4px 0">Καμία μέτρηση για αυτό το δόντι.</span>';
+ m.forEach((x,k)=>{const s=document.createElement('span');const off=Math.abs(cents(x.f,med))>15;if(off)s.className='warn';
+  s.innerHTML=`${x.f.toFixed(1)} Hz${off?' ⚠':''}<button aria-label="Σβήσε">×</button>`;
+  s.querySelector('button').onclick=()=>{m.splice(k,1);if(!m.length)delete S.data[S.comb][i];save();draw()};$('meas').appendChild(s)});
+ // chips
+ const off=offsets();$('chips').innerHTML='';
+ for(let k=0;k<25;k++){const b=document.createElement('button'),f=result(k);
+  b.innerHTML=`<b>${k+1}</b>${NAMES[k]}`;if(k===i)b.classList.add('cur');
+  if(f)b.classList.add(grade(cents(f,ET(k))-off));b.onclick=()=>{S.cur=k;save();draw()};$('chips').appendChild(b)}
+ // table
+ let rows='',n=0,worst=0;
+ for(let k=0;k<25;k++){const f=result(k);if(!f)continue;n++;const d=cents(f,ET(k))-off;worst=Math.max(worst,Math.abs(d));
+  rows+=`<tr><td>${k+1}</td><td>${NAMES[k]}</td><td>${f.toFixed(1)}</td><td class="${grade(d)}">${fmtC(d)}</td></tr>`}
+ $('tbody').innerHTML=rows;
+ $('summary').textContent=n?`${n} από 25 δόντια μετρημένα. Όλο το χτένι είναι ${fmtC(off)} cents από το κανονικό G4 = 392 Hz (αυτό δεν πειράζει). Μεγαλύτερη απόκλιση μεταξύ τους: ${worst.toFixed(0)} cents.`:'Δεν υπάρχουν ακόμη μετρήσεις.';
+}
+$('comb').value=S.comb;$('auto').checked=S.auto;
+$('comb').onchange=e=>{S.comb=e.target.value;save();draw()};
+$('auto').onchange=e=>{S.auto=e.target.checked;save()};
+$('prev').onclick=()=>{if(S.cur>0){S.cur--;save();draw()}};
+$('next').onclick=()=>{if(S.cur<24){S.cur++;save();draw()}};
+$('reset').onclick=()=>{if(confirm('Να σβηστούν όλες οι μετρήσεις αυτού του χτενιού;')){S.data[S.comb]={};S.cur=0;save();draw()}};
+function report(){
+ const off=offsets(),d=new Date().toISOString().slice(0,10);
+ let t=`Μετρήσεις χτενιού: ${S.comb==='tuned'?'κουρδισμένο (comb_tuned)':'αρχικό της Moeya'}, ${d}\n`;
+ t+=`Όλο το χτένι: ${fmtC(off)} cents από G4 = 392 Hz\n`;
+ for(let k=0;k<25;k++){const m=meas(k);if(!m.length)continue;const f=result(k);
+  t+=`${k+1} ${NAMES[k]} ${f.toFixed(1)} Hz (${fmtC(cents(f,ET(k))-off)}) [${m.map(x=>x.f.toFixed(1)).join(' ')}]\n`}
+ return t}
+$('copy').onclick=async()=>{const t=report();
+ try{await navigator.clipboard.writeText(t);$('copyMsg').textContent='Αντιγράφηκε. Επικόλλησέ το στη συζήτηση με τον Claude.'}
+ catch(e){const ta=document.createElement('textarea');ta.value=t;document.body.appendChild(ta);ta.select();
+  try{document.execCommand('copy');$('copyMsg').textContent='Αντιγράφηκε. Επικόλλησέ το στη συζήτηση με τον Claude.'}catch(e2){$('copyMsg').textContent='Η αντιγραφή δεν επιτράπηκε: χρησιμοποίησε το κατέβασμα.'}ta.remove()}};
+$('dl').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([report()],{type:'text/plain;charset=utf-8'}));a.download='comb-measurements.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
+draw();
+
+/* ---------- FFT ---------- */
+function fft(re,im){const n=re.length;
+ for(let i=1,j=0;i<n;i++){let b=n>>1;for(;j&b;b>>=1)j^=b;j^=b;if(i<j){let t=re[i];re[i]=re[j];re[j]=t;t=im[i];im[i]=im[j];im[j]=t}}
+ for(let len=2;len<=n;len<<=1){const a=-2*Math.PI/len,wr=Math.cos(a),wi=Math.sin(a),h=len>>1;
+  for(let i=0;i<n;i+=len){let cr=1,ci=0;for(let k=0;k<h;k++){const p=i+k,q=p+h,tr=re[q]*cr-im[q]*ci,ti=re[q]*ci+im[q]*cr;
+   re[q]=re[p]-tr;im[q]=im[p]-ti;re[p]+=tr;im[p]+=ti;const nc=cr*wr-ci*wi;ci=cr*wi+ci*wr;cr=nc}}}}
+const M=32768,RE=new Float64Array(M),IM=new Float64Array(M);
+let lastSpec=null;
+
+/* ---------- audio ---------- */
+let ctx=null,fs=48000,BUF=null,wr=0,floorE=0,warm=0,lastTrig=-1e9,pending=null,testUntil=0,hopAcc=0;
+const HOP=256;
+function onSamples(x){
+ for(let k=0;k<x.length;k++){BUF[wr%BUF.length]=x[k];wr++}
+ hopAcc+=x.length;
+ while(hopAcc>=HOP){hopAcc-=HOP;hop(wr-hopAcc-HOP)}
+ if(pending&&wr>=pending.due){const p=pending;pending=null;analyse(p.t0)}
+}
+const at=i=>BUF[((i%BUF.length)+BUF.length)%BUF.length];
+// band-pass around where the selected tooth should sound, so hiss, hum and handling noise don't hide a soft pluck
+let bq={key:'',b0:0,b2:0,a1:0,a2:0,x1:0,x2:0,y1:0,y2:0};
+function band(){const r=range(S.cur),key=r[0].toFixed(1)+'/'+r[1].toFixed(1);if(bq.key===key)return;
+ const f0=Math.sqrt(r[0]*r[1]),N=Math.log2(r[1]/r[0]),Q=Math.sqrt(Math.pow(2,N))/(Math.pow(2,N)-1),w=2*Math.PI*f0/fs,al=Math.sin(w)/(2*Q),a0=1+al;
+ Object.assign(bq,{key,b0:al/a0,b2:-al/a0,a1:-2*Math.cos(w)/a0,a2:(1-al)/a0})}
+function hop(s){
+ band();let e=0;
+ for(let i=s;i<s+HOP;i++){const x=at(i),y=bq.b0*x+bq.b2*bq.x2-bq.a1*bq.y1-bq.a2*bq.y2;bq.x2=bq.x1;bq.x1=x;bq.y2=bq.y1;bq.y1=y;e+=y*y}e/=HOP;
+ const lvl=Math.max(0,Math.min(1,(10*Math.log10(e+1e-12)+100)/80));$('meterBar').style.width=(lvl*100).toFixed(0)+'%';
+ if(warm<40){floorE=warm?floorE*.9+e*.1:e;warm++;return}
+ const trig=e>floorE*10&&e>1e-11&&s-lastTrig>fs*.3;
+ if(trig&&!pending){lastTrig=s;const r=range(S.cur);const n1=Math.min(8192,Math.max(1024,Math.round(fs*40/r[2])));pending={t0:s,due:s+Math.round(fs*.006)+n1+HOP}}
+ // the background level: follows quiet quickly, loud slowly, and is left alone while a tooth rings
+ if(!trig&&s-lastTrig>fs*.5)floorE=e<floorE?floorE*.9+e*.1:floorE*.998+Math.min(e,floorE*2)*.002;
+}
+function spectrumPeak(start,N,lo,hi){
+ const w=new Float64Array(N);let mean=0;for(let i=0;i<N;i++)mean+=at(start+i);mean/=N;
+ RE.fill(0);IM.fill(0);
+ for(let i=0;i<N;i++)RE[i]=(at(start+i)-mean)*(0.5-0.5*Math.cos(2*Math.PI*i/(N-1)));
+ fft(RE,IM);
+ const k0=Math.max(2,Math.floor(lo*M/fs)),k1=Math.min(M/2-2,Math.ceil(hi*M/fs));
+ const mag=new Float64Array(k1-k0+1);let best=k0,bm=-1;
+ for(let k=k0;k<=k1;k++){const m=RE[k]*RE[k]+IM[k]*IM[k];mag[k-k0]=m;if(m>bm){bm=m;best=k}}
+ const a=Math.log(RE[best-1]**2+IM[best-1]**2+1e-30),b=Math.log(bm+1e-30),c=Math.log(RE[best+1]**2+IM[best+1]**2+1e-30);
+ const den=a-2*b+c,p=den<0?.5*(a-c)/den:0;
+ const sorted=Array.from(mag).sort((x,y)=>x-y),med=sorted[sorted.length>>1]+1e-30;
+ return {f:(best+p)*fs/M,snr:10*Math.log10(bm/med),mag,k0}}
+function analyse(t0){
+ const [lo,hi,e]=range(S.cur),start=t0+Math.round(fs*.006);
+ // two window lengths: the longer is more precise, the shorter suits a tooth that dies away fast
+ const n1=Math.min(8192,Math.max(1024,Math.round(fs*40/e))),n2=Math.max(1024,n1>>1);
+ const A=spectrumPeak(start,n1,lo,hi),B=spectrumPeak(start,n2,lo,hi);
+ const R=A.snr>=B.snr-3?A:B;lastSpec={...R,lo,hi};drawSpec();
+ const testing=performance.now()<testUntil;
+ if(R.snr<14){$('msg').textContent='Δεν ακούστηκε καθαρά. Ξαναχτύπα, λίγο πιο δυνατά ή πιο κοντά.';$('msg').style.color='var(--mid)';return}
+ $('hz').textContent=R.f.toFixed(1)+' Hz';$('note').textContent=nearest(R.f);
+ if(testing){$('msg').textContent='Δοκιμαστικός ήχος: το μικρόφωνο ακούει σωστά.';$('msg').style.color='var(--ok)';return}
+ const i=S.cur,m=(S.data[S.comb][i]=S.data[S.comb][i]||[]);
+ const sc=scale();const far=sc.n>=2&&Math.abs(cents(R.f,EXPECTED[S.comb][i]*sc.s))>60;
+ m.push({f:R.f});if(m.length>6)m.shift();save();
+ $('msg').textContent=far?`Καταγράφηκε στο δόντι ${i+1}, αλλά απέχει πολύ από τα αναμενόμενα: μήπως χτύπησες γειτονικό δόντι;`:`Καταγράφηκε στο δόντι ${i+1} (${m.length}η μέτρηση).`;
+ $('msg').style.color=far?'var(--mid)':'var(--ok)';
+ const med=median(m.map(x=>x.f)),agree=m.filter(x=>Math.abs(cents(x.f,med))<=12).length;
+ if(S.auto&&agree>=3&&i<24&&!far){setTimeout(()=>{if(S.cur===i){S.cur=i+1;save();draw();$('msg').textContent=`Το δόντι ${i+1} είναι έτοιμο. Πάμε στο ${i+2}.`}},700)}
+ draw()}
+function drawSpec(){
+ const c=$('spec'),dpr=window.devicePixelRatio||1,cw=Math.round(c.clientWidth*dpr),ch=Math.round(c.clientHeight*dpr);
+ if(c.width!==cw||c.height!==ch){c.width=cw;c.height=ch}
+ const g=c.getContext('2d'),W=c.width,H=c.height;g.clearRect(0,0,W,H);
+ if(!lastSpec)return;const {mag,k0,f,lo,hi}=lastSpec;let mx=0;for(const v of mag)mx=Math.max(mx,v);
+ g.strokeStyle='#b0306e';g.lineWidth=1.5*dpr;g.beginPath();
+ for(let x=0;x<W;x++){const k=Math.floor(x/W*(mag.length-1)),v=10*Math.log10(mag[k]/mx+1e-9);const y=H-4*dpr-(Math.max(-60,v)+60)/60*(H-20*dpr);x?g.lineTo(x,y):g.moveTo(x,y)}
+ g.stroke();const px=(f-lo)/(hi-lo)*W;g.strokeStyle='#2f8f4e';g.setLineDash([4,3]);g.beginPath();g.moveTo(px,0);g.lineTo(px,H);g.stroke();g.setLineDash([]);
+ g.fillStyle='#76687c';g.font=(12*dpr)+'px system-ui';g.textBaseline='top';g.textAlign='left';g.fillText(lo.toFixed(0)+' Hz',4*dpr,4*dpr);g.textAlign='right';g.fillText(hi.toFixed(0)+' Hz',W-4*dpr,4*dpr)}
+
+$('start').onclick=async()=>{
+ if(ctx){return}
+ try{
+  const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+  ctx=new (window.AudioContext||window.webkitAudioContext)();await ctx.resume();fs=ctx.sampleRate;BUF=new Float32Array(Math.round(fs*4));
+  const src=ctx.createMediaStreamSource(stream),sink=ctx.createGain();sink.gain.value=0;sink.connect(ctx.destination);
+  if(ctx.audioWorklet&&window.AudioWorkletNode){
+   const code=`class Cap extends AudioWorkletProcessor{constructor(){super();this.b=new Float32Array(1024);this.n=0}
+    process(inp){const c=inp[0]&&inp[0][0];if(c){for(let i=0;i<c.length;i++){this.b[this.n++]=c[i];if(this.n===1024){this.port.postMessage(this.b.slice(0));this.n=0}}}return true}}
+    registerProcessor('cap',Cap)`;
+   await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([code],{type:'application/javascript'})));
+   const node=new AudioWorkletNode(ctx,'cap');node.port.onmessage=e=>onSamples(e.data);src.connect(node);node.connect(sink);
+  }else{const sp=ctx.createScriptProcessor(1024,1,1);sp.onaudioprocess=e=>onSamples(e.inputBuffer.getChannelData(0));src.connect(sp);sp.connect(sink)}
+  $('start').textContent='🎤 Ακούει…';$('start').disabled=true;$('startNote').textContent='Το μικρόφωνο ακούει. Η μπάρα δείχνει την ένταση.';
+  $('msg').textContent='Χτύπα το δόντι '+(S.cur+1)+'.';$('msg').style.color='';
+ }catch(e){ctx=null;$('startNote').textContent='Δεν ήταν δυνατή η πρόσβαση στο μικρόφωνο ('+(e.name||e)+'). Επίτρεψέ το στις ρυθμίσεις του browser και ξαναπροσπάθησε.';$('startNote').style.color='var(--bad)'}
+};
+$('test').onclick=async()=>{
+ if(!ctx){$('msg').textContent='Ξεκίνα πρώτα το μικρόφωνο.';return}
+ const f=range(S.cur)[2],t=ctx.currentTime+.05,o=ctx.createOscillator(),g=ctx.createGain();
+ o.frequency.value=f;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.6,t+.004);g.gain.exponentialRampToValueAtTime(.001,t+.5);
+ o.connect(g);g.connect(ctx.destination);o.start(t);o.stop(t+.55);testUntil=performance.now()+1200};
+</script>
+</body>
+</html>
