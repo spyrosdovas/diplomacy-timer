@@ -1,0 +1,779 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Music box planner</title>
+<meta name="claude:search" content="A planner for a 3D-printed 25-note paper-strip music box. Try filament colours for each part, put your own text on the box, write or pick a song and turn the crank of a 3D model and hear it on a simulated G4 to G6 comb while the printed strip moves through, and see how the song splits into strips that fit the print bed. Ends with a spec you can copy. Also called a music box configurator or simulator.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;600&family=Pacifico&family=Playfair+Display:wght@700&family=Bebas+Neue&family=Comfortaa:wght@700&family=Manrope:wght@700&family=Playpen+Sans:wght@600&family=GFS+Didot&family=Alegreya:ital,wght@1,700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--desk:light-dark(#22734a,#0d281d);--soft:light-dark(#d6efe1,#a8c9b8);
+--panel:light-dark(#f6f7f5,#151b18);--pInk:light-dark(#16201b,#e6ebe8);--muted:light-dark(#4d5752,#a2aca7);--line:light-dark(#d9ddd9,#2c3631);
+--field:light-dark(#fff,#1e2622);--acc:#ff7a1a}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--desk);color:#fff;font:16px/1.55 Rubik,system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(18px,3vw,36px);padding-left:max(4vw,16px,env(safe-area-inset-left,0px));padding-right:max(4vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font-weight:600;font-size:clamp(30px,5vw,46px);line-height:1.05;margin:0 0 6px}
+h2{font-weight:600;font-size:clamp(22px,3vw,30px);line-height:1.1;margin:0 0 10px}
+h3{font-weight:500;font-size:17px;margin:18px 0 8px}
+p{margin:0;max-width:68ch}
+.lead{color:var(--soft)}
+.grid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:28px;align-items:start;margin-top:18px}
+@media(max-width:900px){.grid{grid-template-columns:minmax(0,1fr)}}
+#box{display:block;width:100%;aspect-ratio:130/118;max-height:62vh}
+#box[hidden],#v3[hidden],#views3[hidden]{display:none}
+#v3{position:relative}
+#c3{display:block;width:100%;aspect-ratio:4/3;max-height:68vh;border-radius:16px;touch-action:none}
+.hint{color:var(--soft);font-size:15px;margin-top:6px}
+#tape{display:block;width:100%;height:200px;margin-top:10px;border-radius:12px;touch-action:none;cursor:ew-resize}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:10px}
+button,select,input,textarea{font:inherit;font-size:16px}
+.bar button,.bar select,.bar label{color:#fff;min-height:44px;border-radius:12px;border:1px solid rgba(255,255,255,.32);background:rgba(255,255,255,.12);padding:0 14px;display:inline-flex;align-items:center;gap:8px}
+.bar label{border:0;background:none;padding:0 4px}
+.bar select{color-scheme:dark}
+.bar button{cursor:pointer}
+.bar button:hover{background:rgba(255,255,255,.2)}
+#play{background:var(--acc);border-color:var(--acc);color:#1d1004;font-weight:600;min-width:112px;justify-content:center}
+#play:hover{background:#ff9140}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+input[type=range]{accent-color:var(--acc);width:130px}
+input[type=checkbox]{accent-color:var(--acc);width:20px;height:20px}
+svg.i{width:20px;height:20px;fill:currentColor}
+#status{color:var(--soft);font-size:15px;margin-top:8px;min-height:1.5em}
+.panel{background:var(--panel);color:var(--pInk);border-radius:18px;padding:clamp(16px,2.4vw,26px)}
+.panel p,.note{color:var(--muted)}
+.note{font-size:14px;margin-top:8px}
+.tabs{display:flex;gap:6px;background:light-dark(#e6e9e5,#202a25);padding:5px;border-radius:14px;margin-bottom:14px}
+.tabs button{flex:1;min-height:44px;border:0;border-radius:10px;background:none;color:var(--pInk);cursor:pointer;font-weight:500}
+.tabs button[aria-selected=true]{background:var(--field);box-shadow:0 1px 3px rgba(0,0,0,.15)}
+.view[hidden]{display:none}
+.presets{display:flex;flex-wrap:wrap;gap:8px}
+.presets button,.pbtn{min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--field);color:var(--pInk);padding:0 14px;cursor:pointer;display:inline-flex;align-items:center;gap:8px}
+.presets i{display:inline-flex}
+.presets b{width:14px;height:14px;border-radius:50%;border:1px solid rgba(0,0,0,.2);margin-right:-4px}
+.part{border-top:1px solid var(--line);padding:12px 0}
+.part .hd{display:flex;justify-content:space-between;gap:10px;align-items:baseline;flex-wrap:wrap}
+.part .hd span{color:var(--muted);font-size:14px}
+.sw{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.sw button{width:32px;height:32px;border-radius:50%;border:2px solid rgba(0,0,0,.18);cursor:pointer;padding:0}
+.sw button[aria-pressed=true]{outline:3px solid var(--acc);outline-offset:2px}
+.sw button.out{background-image:linear-gradient(135deg,transparent 44%,#b3261e 44%,#b3261e 56%,transparent 56%)}
+.seg button.nogreek{opacity:.45}
+.seg button small{font:600 11px Rubik,sans-serif;color:var(--muted);margin-left:4px}
+.kv .bad{color:light-dark(#b3261e,#ff8a80);font-size:14px}.kv .note{font-size:14px}
+.sw input{width:32px;height:32px;border:0;padding:0;background:none;cursor:pointer}
+.field{display:grid;gap:6px;margin-top:12px}
+.field>span{font-weight:500}
+.field input[type=text],.field select,textarea{min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--field);color:var(--pInk);padding:8px 12px;width:100%}
+textarea{font:14px/1.5 ui-monospace,Menlo,Consolas,monospace;min-height:220px;resize:vertical}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+.seg button{min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--field);color:var(--pInk);padding:0 12px;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--pInk);color:var(--panel);border-color:var(--pInk)}
+.row{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.row label{display:inline-flex;align-items:center;gap:8px;min-height:44px}
+.row input[type=number]{width:84px;min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--field);color:var(--pInk);padding:0 10px}
+.msgs{margin:10px 0 0;padding:0;list-style:none;font-size:14px}
+.msgs li{padding:4px 0;color:var(--muted)}
+.msgs li.err{color:light-dark(#b3261e,#ff8a80)}
+.ok{color:light-dark(#1b6b3a,#7fd6a0)}
+.plan{background:var(--panel);color:var(--pInk)}
+.plan p{color:var(--muted)}
+.cols3{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:28px;margin-top:8px}
+.strips{display:grid;gap:12px;margin-top:6px}
+.strip{display:grid;grid-template-columns:minmax(0,1fr);gap:4px}
+.strip .t{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:15px}
+.strip .t span{color:var(--muted)}
+.strip canvas{width:100%;height:44px;display:block;border-radius:6px}
+.fit{height:10px;border-radius:5px;background:light-dark(#e3e6e2,#26302b);overflow:hidden;margin-top:2px}
+.fit i{display:block;height:100%;background:var(--acc)}
+.big{font-size:clamp(30px,4vw,40px);font-weight:600;line-height:1}
+.kv{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 14px;font-size:15px;margin-top:8px}
+.kv dt{color:var(--muted)}.kv dd{margin:0}
+.chip{display:inline-block;width:14px;height:14px;border-radius:50%;vertical-align:-2px;margin-right:6px;border:1px solid rgba(0,0,0,.25)}
+pre{background:var(--field);border:1px solid var(--line);border-radius:12px;padding:12px;font-size:13px;line-height:1.45;max-height:260px;overflow:auto;white-space:pre-wrap;color:var(--pInk)}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header class="band" style="padding-bottom:0">
+ <div class="wrap">
+  <h1>Music box planner</h1>
+  <p class="lead">Turn the crank of a 3D model of the 25-note strip music box, try colours and lettering, and hear your song on its G4 to G6 comb before anything is printed.</p>
+ </div>
+</header>
+
+<main class="band" style="padding-top:0">
+ <div class="wrap grid">
+  <div>
+   <div id="v3"><canvas id="c3" aria-label="3D music box: drag the crank handle to turn it, drag anywhere else to look around, scroll or pinch to zoom"></canvas></div>
+   <div class="bar" id="views3" style="margin-top:8px"><button type="button" data-v="whole">Whole box</button><button type="button" data-v="comb">Comb close-up</button><button type="button" data-v="crank">Crank side</button></div>
+   <p class="hint" id="hint3">Grab the crank handle and turn it clockwise. Drag anywhere else to look around; scroll or pinch to zoom.</p>
+   <canvas id="box" hidden aria-label="Top view of the music box in the chosen colours, with your text on the front of the base"></canvas>
+   <canvas id="tape" aria-label="The printed strip scrolling past the comb; drag to move along the song"></canvas>
+   <div class="bar">
+    <button id="play" type="button"><svg class="i" viewBox="0 0 24 24"><path id="playIcon" d="M7 4v16l13-8z"/></svg><span id="playTxt">Play</span></button>
+    <button id="rew" type="button"><svg class="i" viewBox="0 0 24 24"><path d="M5 4h2.5v16H5zM20 4v16L8.5 12z"/></svg>Start</button>
+    <label for="bpm">Tempo <input id="bpm" type="range" min="40" max="180" step="2"> <span id="bpmv"></span></label>
+    <select id="sound" aria-label="Comb sound">
+     <option value="pla">Printed PLA comb</option>
+     <option value="steel">Steel comb</option>
+    </select>
+    <label for="swap"><input id="swap" type="checkbox"> Pause for strip changes</label>
+   </div>
+   <div id="status" role="status"></div>
+  </div>
+
+  <div class="panel">
+   <div class="tabs" role="tablist">
+    <button role="tab" id="tab-look" aria-selected="true" aria-controls="v-look" type="button">Colours</button>
+    <button role="tab" id="tab-text" aria-selected="false" aria-controls="v-text" type="button">Text</button>
+    <button role="tab" id="tab-song" aria-selected="false" aria-controls="v-song" type="button">Song</button>
+   </div>
+
+   <section class="view" id="v-look" role="tabpanel" aria-labelledby="tab-look">
+    <div class="presets" id="presets"></div>
+    <div id="parts"></div>
+    <ul class="msgs" id="colMsgs"></ul>
+    <p class="note">These are your 20 filaments from the map workbench, with stock as it was on 12 Dec 2026. A struck-out swatch is out of stock. Hover a swatch for its full name. Colours on screen are close, not exact.</p>
+   </section>
+
+   <section class="view" id="v-text" role="tabpanel" aria-labelledby="tab-text" hidden>
+    <label class="field"><span>Text on the front of the base</span><input id="txt" type="text" maxlength="28" autocomplete="off"></label>
+    <div class="field"><span>Font</span><div class="seg" id="fonts"></div></div>
+    <label class="field"><span>Letter size: <b id="sizev"></b></span><input id="size" type="range" min="6" max="20" step="1"></label>
+    <div class="field"><span>How it is made</span><div class="seg" id="methods"></div></div>
+    <div class="part" id="inlayRow"></div>
+    <ul class="msgs" id="textMsgs"></ul>
+   </section>
+
+   <section class="view" id="v-song" role="tabpanel" aria-labelledby="tab-song" hidden>
+    <label class="field"><span>Song</span><select id="songSel"></select></label>
+    <label class="field"><span>Notes</span><textarea id="songTxt" spellcheck="false" autocomplete="off"></textarea></label>
+    <div class="row" style="margin-top:8px">
+     <label for="tr">Transpose <input id="tr" type="number" min="-24" max="24" step="1"></label>
+     <label for="fold"><input id="fold" type="checkbox"> Move out-of-range notes by octaves</label>
+    </div>
+    <ul class="msgs" id="songMsgs"></ul>
+    <p class="note">One word per 16th note. Notes like E6, C#5, Bb5; chords with +, as in A5+A4. Add :n to hold for n 16ths (B5:4 is a quarter note). A full stop is a rest, | is a bar line, and a word starting with # begins a comment. The comb plays G4 to G6, every semitone.</p>
+   </section>
+  </div>
+ </div>
+</main>
+
+<section class="band plan">
+ <div class="wrap">
+  <h2 id="planTitle">Print plan</h2>
+  <div class="cols3">
+   <div>
+    <h3>Strips</h3>
+    <div class="row" style="justify-content:space-between"><div><div class="big" id="nStrips"></div><span class="note" id="stripSum"></span></div>
+     <label class="field" style="margin:0"><span>Printer bed</span><select id="bed"><option value="250">P2S, P1S, X1 (256 mm)</option><option value="175">A1 mini (180 mm)</option></select></label></div>
+    <div class="strips" id="strips"></div>
+   </div>
+   <div>
+    <h3>Filaments</h3>
+    <dl class="kv" id="filaments"></dl>
+    <h3>Text</h3>
+    <dl class="kv" id="textSum"></dl>
+   </div>
+   <div>
+    <h3>Spec to send to Claude</h3>
+    <p>Copy this and paste it into the chat; the files are made from it.</p>
+    <div style="margin-top:10px"><button id="copy" type="button" class="pbtn">Copy spec</button></div>
+    <pre id="spec"></pre>
+   </div>
+  </div>
+ </div>
+</section>
+<div id="swatch" hidden></div>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s);
+/* ---------- data ---------- */
+const FIL=[
+{n:"Jade White",f:"Bambu Lab PLA Basic Jade White",h:'#ffffff',d:1.26,g:754,t:'basic'},
+{n:"Beige",f:"Bambu Lab PLA Basic Beige",h:'#f7e6de',d:1.26,g:-313,t:'basic'},
+{n:"Desert Tan",f:"Bambu Lab PLA Matte Desert Tan",h:'#e8dbb7',d:1.32,g:474,t:'matte'},
+{n:"Ice Blue",f:"Bambu Lab PLA Matte Ice Blue",h:'#a3d8e1',d:1.32,g:789,t:'matte'},
+{n:"Caramel",f:"Bambu Lab PLA Matte Caramel",h:'#ae835b',d:1.32,g:571,t:'matte'},
+{n:"Lemon Yellow",f:"Bambu Lab PLA Matte Lemon Yellow",h:'#f7d959',d:1.32,g:273,t:'matte'},
+{n:"Muted Red",f:"Polymaker Panchroma Matte Muted Red",h:'#f26f54',d:1.31,g:266,t:'matte'},
+{n:"Sky Blue",f:"Bambu Lab PLA Matte Sky Blue",h:'#56b7e6',d:1.32,g:187,t:'matte'},
+{n:"Gray",f:"Bambu Lab PLA Basic Gray",h:'#8e9089',d:1.26,g:254,t:'basic'},
+{n:"Grass Green",f:"Bambu Lab PLA Matte Grass Green",h:'#61c680',d:1.32,g:357,t:'matte'},
+{n:"Lilac Purple",f:"Bambu Lab PLA Matte Lilac Purple",h:'#ae96d4',d:1.32,g:288,t:'matte'},
+{n:"Sunflower Yellow",f:"Bambu Lab PLA Basic Sunflower Yellow",h:'#fec600',d:1.26,g:null,t:'basic'},
+{n:"Nardo Gray",f:"Bambu Lab PLA Matte Nardo Gray",h:'#757575',d:1.32,g:null,t:'matte'},
+{n:"Sakura Pink",f:"Bambu Lab PLA Matte Sakura Pink",h:'#e8afcf',d:1.32,g:427,t:'matte'},
+{n:"Creality Red",f:"Creality EN-PLA Red",h:'#d94c41',d:1.24,g:null,t:'pla'},
+{n:"eSun Light Blue",f:"eSun Light Blue",h:'#73b2e5',d:1.24,g:null,t:'pla'},
+{n:"Bambu Green",f:"Bambu Lab PLA Basic Bambu Green",h:'#00ae42',d:1.26,g:null,t:'basic'},
+{n:"Creality Blue",f:"Creality EN-PLA Blue",h:'#4f86d6',d:1.24,g:null,t:'pla'},
+{n:"Sunlu Pink",f:"Sunlu PLA+ Pink",h:'#ee8fb8',d:1.24,g:null,t:'plus'},
+{n:"Marble White",f:"Bambu Lab PLA Marble White",h:'#eeebe6',d:1.22,g:975,t:'marble'}];
+/* stock from the map workbench, 12 Dec 2026; g is null where the workbench does not track it */
+const PARTS=[['base','Base box','the resonator'],['frame','Frame and housings','frame, rails, roller, crank housing'],['comb','Comb','25 teeth and mounting bar'],
+['stars','Star wheels','25 wheels the pins turn to pluck the comb'],['gears','Sprockets, gears and shafts','drive the strip'],['handle','Crank handle','handle and bolt'],['strip','Strips','sheet and pins']];
+const PRESETS={
+ 'Evita pink':{stars:'#ffffff',base:'#e8afcf',frame:'#eeebe6',comb:'#ee8fb8',gears:'#ae96d4',handle:'#ae96d4',strip:'#ffffff',ink:'#ae96d4'},
+ 'Lavender':{stars:'#ffffff',base:'#ae96d4',frame:'#ffffff',comb:'#ffffff',gears:'#e8afcf',handle:'#e8afcf',strip:'#ffffff',ink:'#ffffff'},
+ 'Ice cream':{stars:'#f7d959',base:'#a3d8e1',frame:'#eeebe6',comb:'#ee8fb8',gears:'#f7d959',handle:'#e8afcf',strip:'#ffffff',ink:'#e8afcf'},
+ 'Walnut':{stars:'#eeebe6',base:'#ae835b',frame:'#e8dbb7',comb:'#ffffff',gears:'#e8dbb7',handle:'#e8dbb7',strip:'#e8dbb7',ink:'#e8dbb7'},
+ 'Meadow':{stars:'#ffffff',base:'#61c680',frame:'#ffffff',comb:'#fec600',gears:'#fec600',handle:'#e8afcf',strip:'#ffffff',ink:'#ffffff'},
+ 'Seaside':{stars:'#ffffff',base:'#a3d8e1',frame:'#ffffff',comb:'#4f86d6',gears:'#56b7e6',handle:'#56b7e6',strip:'#ffffff',ink:'#56b7e6'},
+ 'Coral':{stars:'#ffffff',base:'#f26f54',frame:'#e8dbb7',comb:'#ffffff',gears:'#ae835b',handle:'#ae835b',strip:'#e8dbb7',ink:'#ffffff'},
+ 'Classic':{stars:'#ffffff',base:'#ffffff',frame:'#8e9089',comb:'#8e9089',gears:'#757575',handle:'#757575',strip:'#eeebe6',ink:'#757575'}};
+/* [family, weight, has Greek letters, style] */
+const FONTS=[['Comfortaa','700',1],['Manrope','700',1],['Playpen Sans','600',1],['GFS Didot','400',1],['Alegreya','700',1,'italic'],
+['Rubik','600',0],['Pacifico','400',0],['Playfair Display','700',0],['Bebas Neue','400',0]];
+const fontCss=(f,px)=>`${f[3]||'normal'} ${f[1]} ${px}px "${f[0]}", Comfortaa, sans-serif`;
+const GREEK=/[\u0370-\u03ff\u1f00-\u1fff]/;
+/* solid volume of each part group in cm3, measured from the designer's meshes (25 star wheels); strip per mm of length */
+const VOL={base:103.94,frame:17.43,comb:7.04,stars:2.75,gears:6.35,handle:0.79},STRIP_CM3_MM=0.0567,MARGIN=1.1;
+const METHODS=[['engrave','Engraved','cut 0.6 mm into the top, one colour'],['raise','Raised','stands 0.6 mm proud, one colour'],['inlay','Two-colour inlay','flush, in its own filament (needs AMS or a manual swap)']];
+const FE=`# Für Elise (Beethoven), arranged for the G4..G6 comb, one octave up
+E6 D#6 |
+E6 D#6 E6 B5 D6 C6 | A5+A4 . . C5 E5 A5 | B5+G#4 . . E5 G#5 B5 | C6+A4 . . E5 E6 D#6 |
+E6 D#6 E6 B5 D6 C6 | A5+A4 . . C5 E5 A5 | B5+G#4 . . E5 C6 B5 | A5+A4 . . . E6 D#6 |
+E6 D#6 E6 B5 D6 C6 | A5+A4 . . C5 E5 A5 | B5+G#4 . . E5 G#5 B5 | C6+A4 . . E5 E6 D#6 |
+E6 D#6 E6 B5 D6 C6 | A5+A4 . . C5 E5 A5 | B5+G#4 . . E5 C6 B5 | A5+A4 . . B5 C6 D6 |
+# middle section
+E6+C5 . . G5 F6 E6 | D6+G4 . . F5 E6 D6 | C6+A4 . . E5 D6 C6 | B5+G#4 . . E5 E6 D#6 |
+E6 D#6 E6 D#6 E6 D#6 |
+E6 D#6 E6 B5 D6 C6 | A5+A4 . . C5 E5 A5 | B5+G#4 . . E5 G#5 B5 | C6+A4 . . E5 E6 D#6 |
+E6 D#6 E6 B5 D6 C6 | A5+A4 . . C5 E5 A5 | B5+G#4 . . E5 C6 B5 | A5+A4 |`;
+const SONGS=[
+ {id:'elise',name:'Für Elise',bpm:84,text:FE},
+ {id:'ode',name:'Ode to Joy',bpm:104,text:`# Ode to Joy (Beethoven) in G, quarter note = 4 sixteenths
+B5+G4:4 B5:4 C6+D5:4 D6:4 | D6+G4:4 C6:4 B5+D5:4 A5:4 | G5+C5:4 G5:4 A5+E5:4 B5:4 | B5+G4:6 A5:2 A5+D5:8 |
+B5+G4:4 B5:4 C6+D5:4 D6:4 | D6+G4:4 C6:4 B5+D5:4 A5:4 | G5+C5:4 G5:4 A5+D5:4 B5:4 | A5+D5:6 G5:2 G5+G4+B4:8 |`},
+ {id:'twinkle',name:'Twinkle, Twinkle',bpm:100,text:`# Twinkle, Twinkle, Little Star in G
+G5+G4:4 G5:4 D6+B4:4 D6:4 | E6+C5:4 E6:4 D6+B4:8 | C6+A4:4 C6:4 B5+G4:4 B5:4 | A5+D5:4 A5:4 G5+G4:8 |
+D6+B4:4 D6:4 C6+A4:4 C6:4 | B5+G4:4 B5:4 A5+D5:8 | D6+B4:4 D6:4 C6+A4:4 C6:4 | B5+G4:4 B5:4 A5+D5:8 |
+G5+G4:4 G5:4 D6+B4:4 D6:4 | E6+C5:4 E6:4 D6+B4:8 | C6+A4:4 C6:4 B5+G4:4 B5:4 | A5+D5:4 A5:4 G5+G4+B4:8 |`},
+ {id:'scale',name:'Scale test strip',bpm:90,text:`# Every tooth from lowest to highest, then three chords
+G4 G#4 A4 A#4 B4 C5 C#5 D5 D#5 E5 F5 F#5 G5 |
+G#5 A5 A#5 B5 C6 C#6 D6 D#6 E6 F6 F#6 G6 . . |
+G4+B4+D5:4 C5+E5+G5:4 D5+F#5+A5:4 G5+B5+D6+G6 |`}];
+const NB={C:0,D:2,E:4,F:5,G:7,A:9,B:11},NM=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+const LOW=67,PINS=25,PI=Math.PI,LEAD=6,TAIL=3;
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const nn=m=>NM[m%12]+(Math.floor(m/12)-1);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const filOf=h=>FIL.find(f=>f.h===String(h).toLowerCase());
+const filName=h=>(filOf(h)||{n:'Custom colour'}).n;
+const filFull=h=>(filOf(h)||{f:'Custom colour, not one of your filaments'}).f;
+const stockTxt=f=>f.g==null?'stock not tracked':f.g<=0?`out of stock (${f.g} g)`:`${f.g} g in stock`;
+const swBtn=(l,f,k)=>`<button type="button" class="${f.g!=null&&f.g<=0?'out':''}" style="background-color:${f.h}" title="${esc(f.f)} · ${stockTxt(f)}" aria-label="${l}: ${esc(f.n)}, ${stockTxt(f)}" aria-pressed="${S.pal[k]===f.h}" data-h="${f.h}"></button>`;
+
+/* ---------- state ---------- */
+let S={v:2,pal:{...PRESETS['Evita pink']},text:{str:'Εβίτα',font:'Comfortaa',size:12,method:'engrave'},song:{id:'elise',text:FE,tr:0,fold:false},bpm:84,sound:'pla',swap:false,bed:250,tab:'look'};
+let plan=null,T=0,playing=false,starN=new Float64Array(PINS),flash=new Float64Array(PINS).fill(-9),lastNow=0,tapeDrag=null;
+
+/* ---------- song parsing & splitting (same rules as songstrip.py) ---------- */
+function parse(text,tr,fold){
+ const bars=[],msgs=[];let bar=[];
+ text.split('\n').forEach((line,li)=>{
+  line=line.replace(/(^|\s)#.*$/,'');
+  for(const tok of line.split(/\s+/).filter(Boolean)){
+   if(tok==='|'){if(bar.length){bars.push(bar);bar=[]}continue}
+   const m=/^(.+?)(?::(\d+))?$/.exec(tok),hold=m[2]?Math.max(1,+m[2]):1;
+   const cols=new Set();
+   if(m[1]!=='.')for(const n of m[1].split('+')){
+    const q=/^([A-Ga-g])([#b]?)(-?\d)$/.exec(n);
+    if(!q){msgs.push(['err',`Line ${li+1}: “${n}” is not a note`]);continue}
+    let mi=NB[q[1].toUpperCase()]+({'#':1,b:-1}[q[2]]||0)+12*(+q[3]+1)+tr;const o=mi;
+    if(fold){while(mi<LOW)mi+=12;while(mi>LOW+PINS-1)mi-=12}
+    if(mi<LOW||mi>LOW+PINS-1){msgs.push(['err',`Line ${li+1}: ${nn(o)} is outside the comb, so it is left out`]);continue}
+    if(mi!==o)msgs.push(['',`Line ${li+1}: ${nn(o)} moved to ${nn(mi)}`]);
+    cols.add(mi-LOW);
+   }
+   bar.push([...cols].sort((a,b)=>a-b));for(let i=1;i<hold;i++)bar.push([]);
+  }
+ });
+ if(bar.length)bars.push(bar);
+ return {bars,msgs};
+}
+function makePlan(){
+ const {bars,msgs}=parse(S.song.text,S.song.tr,S.song.fold);
+ const maxTeeth=Math.floor(S.bed/PI),capRows=maxTeeth*2-(LEAD+TAIL)*2,cap=Math.floor((capRows-1)/2)+1;
+ const strips=[];let cur=[];
+ const push=()=>{if(cur.length){strips.push(cur.flat());cur=[]}};
+ for(let b of bars){
+  while(b.length>cap){msgs.push(['',`A bar of ${b.length} steps is longer than one strip, so it is split inside the bar`]);push();strips.push(b.slice(0,cap));b=b.slice(cap)}
+  if(cur.flat().length+b.length>cap)push();
+  cur.push(b);
+ }
+ push();
+ let row=0;const out=strips.map((steps,k)=>{
+  const full=steps.length;
+  while(steps.length>1&&!steps[steps.length-1].length)steps=steps.slice(0,-1);
+  const music=(steps.length-1)*2+1,teeth=LEAD+Math.ceil(music/2)+TAIL;
+  const st={k,steps,full,teeth,mm:teeth*PI,rowStart:row,pins:steps.reduce((a,s)=>a+s.length,0)};row+=teeth*2+14;return st});
+ const nSteps=bars.reduce((a,b)=>a+b.length,0);
+ return {strips:out,msgs,nSteps,cap,bars:bars.length};
+}
+function timeline(){
+ const rps=2/(60/S.bpm/4);let t=0;plan.events=[];plan.segs=[];
+ plan.strips.forEach((st,i)=>{
+  const from=S.swap?0:LEAD*2,to=S.swap?st.teeth*2:LEAD*2+st.full*2;
+  const seg={k:i,t0:t,from:st.rowStart+from,to:st.rowStart+to};seg.t1=t+(to-from)/rps;plan.segs.push(seg);
+  st.steps.forEach((cols,j)=>{if(cols.length){const r=st.rowStart+LEAD*2+j*2;plan.events.push({t:t+(r-seg.from)/rps,cols,k:i})}});
+  t=seg.t1+(S.swap&&i<plan.strips.length-1?1.2:0);
+ });
+ plan.dur=t;plan.rps=rps;
+}
+const posAt=t=>{const sg=plan.segs;if(!sg.length)return 0;for(const s of sg){if(t<s.t0)return s.from;if(t<=s.t1)return s.from+(t-s.t0)*plan.rps}return sg[sg.length-1].to};
+const timeAt=p=>{for(const s of plan.segs){if(p<=s.to)return s.t0+Math.max(0,p-s.from)/plan.rps}return plan.dur};
+
+/* ---------- audio ---------- */
+let ac=null,out=null;
+function audio(){
+ if(ac){if(ac.state==='suspended')ac.resume().catch(()=>{});return}
+ try{ac=new (window.AudioContext||window.webkitAudioContext)();
+  const comp=ac.createDynamicsCompressor();comp.threshold.value=-14;comp.connect(ac.destination);
+  out=ac.createGain();out.gain.value=.4;out.connect(comp);
+  const cv=ac.createConvolver(),L=Math.floor(ac.sampleRate*1.4),b=ac.createBuffer(2,L,ac.sampleRate);
+  for(let c=0;c<2;c++){const d=b.getChannelData(c);for(let i=0;i<L;i++)d[i]=(Math.random()*2-1)*(1-i/L)**3}
+  cv.buffer=b;const wet=ac.createGain();wet.gain.value=.22;out.connect(cv);cv.connect(wet);wet.connect(comp);
+ }catch(e){ac=null}
+}
+function tone(j,at){
+ flash[j]=performance.now()+Math.max(0,((at||0)-(ac?ac.currentTime:0))*1000);starN[j]++;
+ if(!ac)return;
+ const f=440*2**((LOW+j-69)/12),t=at||ac.currentTime+.005,pla=S.sound==='pla';
+ const parts=pla?[[1,.55,.55-j*.008],[2.76,.12,.12],[5.4,.05,.05]]:[[1,.5,2.6-j*.05],[2,.06,1.1],[5.93,.13,.4],[17.5,.035,.06]];
+ for(const [m,a,d] of parts){
+  if(f*m>15000)continue;
+  const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=f*m;
+  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(a,t+.003);g.gain.exponentialRampToValueAtTime(.0001,t+d);
+  o.connect(g);g.connect(out);o.start(t);o.stop(t+d+.05);
+ }
+ if(pla){const n=ac.createBufferSource(),L=Math.floor(ac.sampleRate*.03),b=ac.createBuffer(1,L,ac.sampleRate),d=b.getChannelData(0);
+  for(let i=0;i<L;i++)d[i]=(Math.random()*2-1)*(1-i/L)**4;n.buffer=b;const g=ac.createGain();g.gain.value=.12;
+  const bp=ac.createBiquadFilter();bp.type='bandpass';bp.frequency.value=f*2;n.connect(bp);bp.connect(g);g.connect(out);n.start(t)}
+}
+
+/* ---------- colour helpers ---------- */
+function rgb(h){const n=parseInt(h.slice(1),16);return [n>>16&255,n>>8&255,n&255]}
+function shade(h,a){const c=rgb(h).map(v=>Math.round(a<0?v*(1+a):v+(255-v)*a));return `rgb(${c})`}
+const lum=h=>{const [r,g,b]=rgb(h);return (r*.3+g*.59+b*.11)/255};
+
+/* ---------- box drawing (my own schematic top view, in mm) ---------- */
+const bx=$('#box'),bc=bx.getContext('2d'),tp=$('#tape'),tc=tp.getContext('2d');
+let dpr=1;
+function fit(c){const r=c.getBoundingClientRect();dpr=Math.min(devicePixelRatio||1,2);const w=Math.round(r.width*dpr),h=Math.round(r.height*dpr);if(c.width!==w||c.height!==h){c.width=w;c.height=h}return [r.width,r.height]}
+function rr(c,x,y,w,h,r){c.beginPath();c.roundRect(x,y,w,h,r)}
+function part(c,x,y,w,h,r,col,edge=true){
+ c.fillStyle=col;rr(c,x,y,w,h,r);c.fill();
+ const g=c.createLinearGradient(x,y,x,y+h);g.addColorStop(0,'rgba(255,255,255,.28)');g.addColorStop(1,'rgba(0,0,0,.14)');c.fillStyle=g;c.fill();
+ if(edge){c.strokeStyle='rgba(0,0,0,.22)';c.lineWidth=.35;c.stroke()}
+}
+function gear(c,x,y,r,n,a,col){
+ c.save();c.translate(x,y);c.rotate(a);c.beginPath();
+ for(let i=0;i<n*2;i++){const t=i/(n*2)*2*PI,q=i%2?r*.8:r;c.lineTo(Math.cos(t)*q,Math.sin(t)*q)}
+ c.closePath();c.fillStyle=col;c.fill();c.strokeStyle='rgba(0,0,0,.3)';c.lineWidth=.3;c.stroke();
+ c.beginPath();c.arc(0,0,r*.35,0,2*PI);c.fillStyle=shade(col,lum(col)<.3?.25:-.2);c.fill();c.restore();
+}
+function drawText(c,x,y,maxW){
+ const t=S.text,P=S.pal;if(!t.str.trim())return null;
+ const f=FONTS.find(f=>f[0]===t.font)||FONTS[0];
+ c.font=fontCss(f,t.size);c.textAlign='center';c.textBaseline='middle';
+ const w=c.measureText(t.str).width;
+ if(t.method==='engrave'){
+  c.fillStyle=shade(P.base,lum(P.base)<.35?.35:-.32);c.fillText(t.str,x,y);
+  c.save();c.globalAlpha=.35;c.fillStyle='#000';c.fillText(t.str,x,y-.35);c.restore();
+  c.fillStyle=shade(P.base,lum(P.base)<.35?.2:-.18);c.fillText(t.str,x,y+.15);
+ }else if(t.method==='raise'){
+  c.fillStyle='rgba(0,0,0,.28)';c.fillText(t.str,x+.6,y+.7);
+  c.fillStyle=shade(P.base,lum(P.base)>.85?-.05:.12);c.fillText(t.str,x,y);
+  c.strokeStyle=shade(P.base,-.25);c.lineWidth=.18;c.strokeText(t.str,x,y);
+ }else{c.fillStyle=P.ink;c.fillText(t.str,x,y);c.strokeStyle='rgba(0,0,0,.15)';c.lineWidth=.12;c.strokeText(t.str,x,y)}
+ return w;
+}
+let textW=0;
+const mctx=document.createElement('canvas').getContext('2d');
+function measure(){const t=S.text,f=FONTS.find(f=>f[0]===t.font)||FONTS[0];if(!t.str.trim())return textW=0;mctx.font=fontCss(f,t.size);return textW=mctx.measureText(t.str).width}
+function drawBox(now){
+ const [W,H]=fit(bx),c=bc,P=S.pal,s=Math.min(W/130,H/118);
+ c.setTransform(dpr,0,0,dpr,0,0);c.clearRect(0,0,W,H);
+ c.translate((W-130*s)/2+7*s,(H-118*s)/2+12*s);c.scale(s,s);
+ const pos=plan?posAt(T):0,ang=pos/2*2*PI/14;
+ // base box
+ c.fillStyle='rgba(0,0,0,.3)';rr(c,2.5,3,115,100,10);c.fill();
+ part(c,0,0,115,100,10,P.base);
+ drawText(c,57.5,84,100);
+ // rails + back frame
+ c.fillStyle='rgba(0,0,0,.2)';c.fillRect(8.5,5,100,62);
+ part(c,8,4,8,62,1.5,P.frame);part(c,99,4,8,62,1.5,P.frame);
+ part(c,12,4,91,11,1.5,P.frame);
+ // roller (two cylinders)
+ for(const [x,w] of [[19,36],[60,36]]){const g=c.createLinearGradient(0,15,0,26);g.addColorStop(0,shade(P.frame,.35));g.addColorStop(.45,P.frame);g.addColorStop(1,shade(P.frame,-.3));c.fillStyle=g;rr(c,x,15,w,11,2);c.fill();c.strokeStyle='rgba(0,0,0,.2)';c.lineWidth=.3;c.stroke()}
+ c.fillStyle=shade(P.frame,-.15);c.fillRect(55,18,5,5);
+ // sprockets both sides
+ gear(c,10,21,9.5,16,ang,P.gears);gear(c,105,21,9.5,16,-ang,P.gears);
+ // slotted frame showing the strip through 25 windows
+ part(c,17,27,81,11,1,P.frame);
+ for(let j=0;j<PINS;j++){c.fillStyle=P.stars;c.fillRect(20+j*3+.55,28.6,1.9,7.8);c.fillStyle='rgba(0,0,0,.18)';c.fillRect(20+j*3+.55,28.6,1.9,1)}
+ // comb teeth + bar
+ c.fillStyle='rgba(0,0,0,.22)';c.fillRect(20.6,40.6,75,18);
+ for(let j=0;j<PINS;j++){
+  const x=20+j*3+.2,a=Math.max(0,1-(now-flash[j])/350)*(now>=flash[j]?1:0);
+  part(c,x,39,2.6,20,[1.3,1.3,0,0],P.comb,true);
+  if(a>0){c.globalAlpha=a*.9;c.fillStyle='#ff7a1a';rr(c,x,39,2.6,9,[1.3,1.3,0,0]);c.fill();c.globalAlpha=1}
+ }
+ part(c,5,58,105,11,2,P.comb);
+ for(const x of [10,105]){c.beginPath();c.arc(x,63.5,2.3,0,2*PI);c.fillStyle=shade(P.comb,lum(P.comb)<.3?.15:-.35);c.fill();c.beginPath();c.arc(x,63.5,1.3,0,2*PI);c.fillStyle='rgba(0,0,0,.55)';c.fill()}
+ // crank housing + handle
+ c.fillStyle='rgba(0,0,0,.25)';rr(c,92,-5,18,15,2);c.fill();
+ part(c,90,-7,18,15,2,P.frame);
+ const hx=105,hy=0,L=15,a2=ang*.5,ex=hx+Math.cos(a2)*L*.35+L*.75,ey=hy-6-Math.sin(a2)*3;
+ c.lineCap='round';c.strokeStyle='rgba(0,0,0,.3)';c.lineWidth=3;c.beginPath();c.moveTo(hx+1,hy+1);c.lineTo(ex+1,ey+1.5);c.stroke();
+ c.strokeStyle=P.handle;c.lineWidth=2.6;c.beginPath();c.moveTo(hx,hy);c.lineTo(ex,ey);c.stroke();
+ c.fillStyle=P.handle;c.beginPath();c.arc(ex,ey,2.6,0,2*PI);c.fill();c.strokeStyle='rgba(255,255,255,.25)';c.lineWidth=.4;c.stroke();
+ c.beginPath();c.arc(hx,hy,2.4,0,2*PI);c.fillStyle=shade(P.frame,-.2);c.fill();
+}
+
+/* ---------- strip tape ---------- */
+function drawTape(){
+ const [W,H]=fit(tp),c=tc,P=S.pal;c.setTransform(dpr,0,0,dpr,0,0);
+ c.fillStyle=lum(P.strip)>.5?'#173d2a':'#e9efe9';c.fillRect(0,0,W,H);
+ if(!plan||!plan.strips.length)return;
+ const s=(H-26)/82,rp=PI/2*s,px=Math.max(70,Math.round(W*.3)),pos=posAt(T),top=13,mid=top+41*s;
+ for(const st of plan.strips){
+  const x0=px+(st.rowStart-pos)*rp,x1=x0+st.teeth*2*rp;
+  if(x1<0||x0>W)continue;
+  c.fillStyle='rgba(0,0,0,.25)';c.fillRect(x0+3,top+3,x1-x0,82*s);
+  c.fillStyle=P.strip;c.fillRect(x0,top,x1-x0,82*s);
+  c.fillStyle=shade(P.strip,-.22);
+  for(let t=0;t<st.teeth;t++){const x=x0+(t*2+.5)*rp;c.fillRect(x-rp*.45,top,rp*.9,3*s);c.fillRect(x-rp*.45,top+79*s,rp*.9,3*s)}
+  c.font='500 13px Rubik, sans-serif';c.textAlign='center';c.textBaseline='middle';c.fillStyle=shade(P.strip,lum(P.strip)>.5?-.5:.5);
+  c.fillText(`${st.k+1}/${plan.strips.length}`,x0+LEAD*rp,mid);
+  st.steps.forEach((cols,j)=>{const x=x0+(LEAD*2+j*2)*rp;if(x<-5||x>W+5)return;
+   for(const q of cols){const y=mid-(q-12)*3*s;
+    c.fillStyle='rgba(0,0,0,.35)';c.fillRect(x-.75*s+1,y-s+1.2,1.5*s,2*s);
+    c.fillStyle=shade(P.strip,lum(P.strip)>.4?-.38:.3);c.fillRect(x-.75*s,y-s,1.5*s,2*s)}});
+ }
+ c.fillStyle=lum(P.strip)>.5?'#173d2a':'#e9efe9';c.fillRect(0,0,34,H);
+ c.font='500 13px Rubik, sans-serif';c.textAlign='left';c.textBaseline='middle';
+ c.fillStyle=lum(P.strip)>.5?'#d6efe1':'#22412f';
+ for(const [q,l] of [[0,'G4'],[12,'G5'],[24,'G6']])c.fillText(l,6,mid-(q-12)*3*s);
+ c.fillStyle='#ff7a1a';c.fillRect(px-1,4,2,H-8);c.beginPath();c.moveTo(px-6,0);c.lineTo(px+6,0);c.lineTo(px,8);c.fill();
+}
+
+/* ---------- 3D view (my own model at the real sizes, in mm) ---------- */
+const V=(()=>{
+ if(!window.THREE)return null;
+ const cv=$('#c3');let R;
+ try{R=new THREE.WebGLRenderer({canvas:cv,antialias:true})}catch(e){return null}
+ R.setPixelRatio(Math.min(devicePixelRatio||1,2));R.shadowMap.enabled=true;R.shadowMap.type=THREE.PCFSoftShadowMap;R.localClippingEnabled=true;
+ const scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(34,1,1,3000);
+ cam.position.set(118,138,188);
+ const ctl=new THREE.OrbitControls(cam,cv);ctl.target.set(0,42,0);ctl.enableDamping=true;ctl.minDistance=110;ctl.maxDistance=650;ctl.maxPolarAngle=1.45;ctl.update();
+ scene.add(new THREE.HemisphereLight(0xffffff,0x334433,.75));
+ const sun=new THREE.DirectionalLight(0xffffff,.85);sun.position.set(-120,260,160);sun.castShadow=true;
+ sun.shadow.mapSize.set(2048,2048);Object.assign(sun.shadow.camera,{left:-170,right:170,top:170,bottom:-170,near:50,far:700});sun.shadow.bias=-.0002;sun.shadow.normalBias=.6;scene.add(sun);
+ const fill=new THREE.DirectionalLight(0xffffff,.25);fill.position.set(200,80,-120);scene.add(fill);
+ const desk=new THREE.Mesh(new THREE.PlaneGeometry(3000,3000),new THREE.MeshStandardMaterial({roughness:1}));desk.rotation.x=-Math.PI/2;desk.receiveShadow=true;scene.add(desk);
+ const M={};for(const k of ['base','frame','comb','stars','gears','handle','strip'])M[k]=new THREE.MeshStandardMaterial({roughness:.62,metalness:0});
+ const clip=[new THREE.Plane(new THREE.Vector3(0,0,-1),19),new THREE.Plane(new THREE.Vector3(0,0,1),110)];
+ const stripMat=new THREE.MeshStandardMaterial({roughness:.6,clippingPlanes:clip,clipShadows:true});
+ const mesh=(g,m,p,parent=scene)=>{const o=new THREE.Mesh(g,m);if(p)o.position.set(...p);o.castShadow=o.receiveShadow=true;parent.add(o);return o};
+ const box=(w,h,d,m,x,y,z,parent)=>mesh(new THREE.BoxGeometry(w,h,d),m,[x,y,z],parent);
+ function rrShape(w,d,r){const s=new THREE.Shape(),x=-w/2,y=-d/2;s.moveTo(x+r,y);s.lineTo(x+w-r,y);s.quadraticCurveTo(x+w,y,x+w,y+r);s.lineTo(x+w,y+d-r);s.quadraticCurveTo(x+w,y+d,x+w-r,y+d);s.lineTo(x+r,y+d);s.quadraticCurveTo(x,y+d,x,y+d-r);s.lineTo(x,y+r);s.quadraticCurveTo(x,y,x+r,y);return s}
+ function gearGeo(teeth,r,th){const s=new THREE.Shape();for(let i=0;i<teeth*4;i++){const a=i/(teeth*4)*Math.PI*2,q=(i%4<2)?r:r-2.2;i?s.lineTo(Math.cos(a)*q,Math.sin(a)*q):s.moveTo(Math.cos(a)*q,Math.sin(a)*q)}
+  const h=new THREE.Path();h.absarc(0,0,r*.3,0,Math.PI*2,true);s.holes.push(h);
+  const g=new THREE.ExtrudeGeometry(s,{depth:th,bevelEnabled:false,curveSegments:6});g.translate(0,0,-th/2);g.rotateY(Math.PI/2);return g}
+ // base box (resonator): 115 x 100 x 50
+ const bg=new THREE.ExtrudeGeometry(rrShape(113,98,9),{depth:48,bevelEnabled:true,bevelSize:1,bevelThickness:1,bevelSegments:3,curveSegments:10});
+ bg.rotateX(-Math.PI/2);bg.translate(0,1,0);mesh(bg,M.base);
+ // text decal on the front of the top
+ const tcv=document.createElement('canvas');tcv.width=1600;tcv.height=416;const tctx=tcv.getContext('2d');
+ const ttex=new THREE.CanvasTexture(tcv);ttex.anisotropy=4;
+ const tmesh=new THREE.Mesh(new THREE.PlaneGeometry(100,26),new THREE.MeshStandardMaterial({map:ttex,transparent:true,roughness:.6,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2}));
+ tmesh.rotation.x=-Math.PI/2;tmesh.position.set(0,50.05,34);tmesh.receiveShadow=true;scene.add(tmesh);
+ // strip guide plate, rails, back frame, bridge
+ box(84,1,70,M.frame,0,50.5,-14);
+ box(8,12,62,M.frame,-45.5,56,-15);box(8,12,62,M.frame,45.5,56,-15);
+ box(91,16,11,M.frame,0,58,-40.5);
+ // roller (two drums) and sprockets on one shaft
+ const drive=new THREE.Group();drive.position.set(0,57.4,-28);scene.add(drive);
+ for(const x of [-20.5,20.5]){const d=mesh(new THREE.CylinderGeometry(5,5,36,32),M.frame,[x,0,0],drive);d.rotation.z=Math.PI/2}
+ const ax=mesh(new THREE.CylinderGeometry(2,2,96,16),M.frame,[0,0,0],drive);ax.rotation.z=Math.PI/2;
+ const spro=new THREE.Group();drive.add(spro);
+ for(const x of [-39.5,39.5])mesh(gearGeo(13,7,3),M.gears,[x,0,0],spro);
+ // star wheels: one per tooth on a shaft across the strip; a pin turns its wheel one notch and the wheel plucks the tooth
+ const ZC=-12,SY=59.3,ROOT=8,teeth=[],stars=[];
+ function starGeo(){const st=new THREE.Shape(),n=12,step=Math.PI*2/n,P=[[0,4.9],[.33,7],[.5,6.1],[.62,4.9]];
+  for(let i=0;i<n;i++)for(const [f,r] of P){const a=(i+f)*step;i||f?st.lineTo(Math.cos(a)*r,Math.sin(a)*r):st.moveTo(Math.cos(a)*r,Math.sin(a)*r)}
+  const h=new THREE.Path();h.absarc(0,0,3.55,0,Math.PI*2,true);st.holes.push(h);
+  const g=new THREE.ExtrudeGeometry(st,{depth:1.8,bevelEnabled:false,curveSegments:8});g.translate(0,0,-.9);g.rotateY(Math.PI/2);return g}
+ const sg=starGeo();
+ for(let j=0;j<PINS;j++){const w=mesh(sg,M.stars,[(j-12)*3,SY,ZC]);stars.push(w)}
+ const sh=mesh(new THREE.CylinderGeometry(3.5,3.5,96,20),M.frame,[0,SY,ZC]);sh.rotation.z=Math.PI/2;
+ // slotted cage the wheels turn in (the frame part with 25 windows)
+ box(99,2,4,M.frame,0,62,ZC-7);box(99,2,4,M.frame,0,62,ZC+7);
+ for(let j=0;j<=PINS;j++)box(1,2,10,M.frame,(j-12.5)*3,62,ZC);
+ // comb: 25 teeth, flat on top, thin tip over its star wheel, thick root into the mounting bar
+ const LEN=[18.90,18.28,17.76,17.28,16.87,16.48,16.10,18.75,18.31,17.91,17.41,17.06,16.50,16.20,15.72,15.39,14.98,14.62,14.25,13.88,13.50,13.25,12.88,12.50,12.27];
+ const TOP=66.9,TIP=ZC+5;
+ for(let j=0;j<PINS;j++){
+  const m=M.comb.clone(),g=new THREE.Group();g.position.set((j-12)*3,TOP,ROOT);scene.add(g);
+  const thin=Math.min(LEN[j]*.8,ROOT-TIP-2),thick=ROOT-TIP-thin;
+  box(2.6,.6,thin,m,0,-.3,TIP+thin/2-ROOT,g);
+  box(3,4,thick,m,0,-2,-thick/2,g);
+  teeth.push({g,m});
+ }
+ box(105,8,11,M.comb,0,TOP-4,13.5);
+ for(const x of [-47.5,47.5])box(10,TOP-8-50,11,M.comb,x,50+(TOP-58)/2,13.5);
+ for(const x of [-47.5,47.5]){const s=mesh(new THREE.CylinderGeometry(2.6,2.6,1,20),new THREE.MeshStandardMaterial({color:0x9a9da2,metalness:.6,roughness:.35}),[x,TOP+.5,13.5]);s.castShadow=false}
+ // crank housing at the back right, crank in the plane x = 54
+ box(18,18,16,M.frame,41.5,59,-49);
+ const crank=new THREE.Group();crank.position.set(52,62,-49);scene.add(crank);
+ const hub=mesh(new THREE.CylinderGeometry(3.2,3.2,4,24),M.handle,[2,0,0],crank);hub.rotation.z=Math.PI/2;
+ const arm=box(3,16,3.4,M.handle,3,8,0,crank);
+ const knob=mesh(new THREE.CylinderGeometry(2.8,2.8,11,24),M.handle,[8.5,15.5,0],crank);knob.rotation.z=Math.PI/2;
+ const grab=[hub,arm,knob];
+ // strips
+ const RM=PI/2;let stripGrp=null,builtFor=null;
+ function buildStrips(){
+  if(stripGrp){scene.remove(stripGrp);stripGrp.traverse(o=>{if(o.geometry)o.geometry.dispose()})}
+  stripGrp=new THREE.Group();scene.add(stripGrp);builtFor=plan;
+  const pinG=new THREE.BoxGeometry(2,.8,1.5),rackG=new THREE.BoxGeometry(3,2.25,1.4),mx=new THREE.Matrix4();
+  for(const st of plan.strips){
+   const L=st.teeth*2*RM,z0=st.rowStart*RM;
+   const sh=box(82,.6,L,stripMat,0,51.3,z0+L/2-RM,stripGrp);sh.castShadow=true;
+   const rk=new THREE.InstancedMesh(rackG,stripMat,st.teeth*2);let n=0;
+   for(let t=0;t<st.teeth;t++)for(const x of [-39.5,39.5]){mx.makeTranslation(x,52.7,z0+t*2*RM);rk.setMatrixAt(n++,mx)}
+   rk.castShadow=rk.receiveShadow=true;stripGrp.add(rk);
+   if(st.pins){const pm=new THREE.InstancedMesh(pinG,stripMat,st.pins);let i=0;
+    st.steps.forEach((cols,s)=>{for(const q of cols){mx.makeTranslation((q-12)*3,52,z0+(LEAD*2+s*2)*RM);pm.setMatrixAt(i++,mx)}});
+    pm.castShadow=pm.receiveShadow=true;stripGrp.add(pm)}
+  }
+ }
+ function textTex(){
+  const t=S.text,P=S.pal,c=tctx,k=16;c.clearRect(0,0,1600,416);
+  if(!t.str.trim()){ttex.needsUpdate=true;return}
+  const f=FONTS.find(f=>f[0]===t.font)||FONTS[0];c.font=fontCss(f,t.size*k);c.textAlign='center';c.textBaseline='middle';
+  const x=800,y=208,dark=lum(P.base)<.35;
+  if(t.method==='engrave'){c.fillStyle=shade(P.base,dark?.3:-.3);c.fillText(t.str,x,y);c.save();c.globalCompositeOperation='source-atop';c.fillStyle='rgba(0,0,0,.35)';c.fillText(t.str,x,y+6);c.restore()}
+  else if(t.method==='raise'){c.fillStyle='rgba(0,0,0,.3)';c.fillText(t.str,x+8,y+10);c.fillStyle=shade(P.base,lum(P.base)>.85?-.06:.12);c.fillText(t.str,x,y);c.lineWidth=2;c.strokeStyle=shade(P.base,-.25);c.strokeText(t.str,x,y)}
+  else{c.fillStyle=P.ink;c.fillText(t.str,x,y)}
+  ttex.needsUpdate=true;
+ }
+ function sync(){
+  for(const k in M)M[k].color.set(S.pal[k]||'#ffffff');stripMat.color.set(S.pal.strip);
+  for(const t of teeth)t.m.color.set(S.pal.comb);
+  const bgc=new THREE.Color(getComputedStyle(document.body).backgroundColor);scene.background=bgc;desk.material.color.copy(bgc).multiplyScalar(.92);
+  textTex();if(plan&&builtFor!==plan)buildStrips();
+ }
+ function size(){const w=cv.clientWidth,h=cv.clientHeight;if(!w||!h)return;R.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix()}
+ new ResizeObserver(size).observe(cv);size();
+ // crank dragging: ray onto the crank's plane, angle around the hub
+ const ray=new THREE.Raycaster(),ndc=new THREE.Vector2(),cpl=new THREE.Plane(new THREE.Vector3(1,0,0),-55),hit=new THREE.Vector3();
+ let drag=null;
+ const setRay=e=>{const r=cv.getBoundingClientRect();ndc.set((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1);ray.setFromCamera(ndc,cam)};
+ const angAt=()=>ray.ray.intersectPlane(cpl,hit)?Math.atan2(hit.y-62,-(hit.z+49)):null;
+ cv.addEventListener('pointerdown',e=>{setRay(e);if(!ray.intersectObjects(grab,false).length)return;
+  audio();const a=angAt();if(a===null)return;drag={a,was:playing};setPlay(false);ctl.enabled=false;cv.setPointerCapture(e.pointerId);cv.style.cursor='grabbing';e.stopImmediatePropagation()},true);
+ cv.addEventListener('pointermove',e=>{setRay(e);
+  if(!drag){cv.style.cursor=ray.intersectObjects(grab,false).length?'grab':'';return}
+  const a=angAt();if(a===null)return;let d=a-drag.a;if(d>Math.PI)d-=2*Math.PI;if(d<-Math.PI)d+=2*Math.PI;drag.a=a;
+  turn(-d)});
+ const end=()=>{if(!drag)return;ctl.enabled=true;cv.style.cursor='';if(drag.was)setPlay(true);drag=null};
+ cv.addEventListener('pointerup',end);cv.addEventListener('pointercancel',end);
+ const RPT=8; // pin rows per crank turn in this model
+ function turn(d){if(!plan)return;const t0=T,p=posAt(T)+d/(2*Math.PI)*RPT;seek(timeAt(Math.max(0,p)));
+  if(T>t0)for(const ev of plan.events)if(ev.t>t0&&ev.t<=T)for(const q of ev.cols)tone(q);status()}
+ function draw(now){
+  const p=plan?posAt(T):0;
+  if(stripGrp)stripGrp.position.z=ZC-p*RM;
+  drive.rotation.x=-(p*RM)/6.5;crank.rotation.x=-p/RPT*2*Math.PI;
+  for(let j=0;j<PINS;j++){const a=now>=flash[j]?Math.max(0,1-(now-flash[j])/450):0,t=teeth[j];
+   t.m.emissive.setRGB(a*.9,a*.38,0);t.g.rotation.x=reduce?0:Math.sin(now*.11+j)*a*.025;
+   const e=now>=flash[j]?Math.min(1,(now-flash[j])/140):0;stars[j].rotation.x=(Math.max(0,starN[j]-1)+e)*Math.PI/6}
+  ctl.update();R.render(scene,cam);
+ }
+ const VIEWS={whole:[[118,138,188],[0,42,0]],comb:[[26,104,34],[0,60,-12]],crank:[[150,95,-20],[45,60,-45]]};
+ function view(n){const [p,t]=VIEWS[n];cam.position.set(...p);ctl.target.set(...t);ctl.update()}
+ return {sync,draw,view};
+})();
+if(!V){$('#v3').hidden=true;$('#box').hidden=false;$('#hint3').hidden=true;$('#views3').hidden=true}
+else $('#views3').onclick=e=>{const b=e.target.closest('[data-v]');if(b)V.view(b.dataset.v)};
+
+/* ---------- loop ---------- */
+let nextEv=0;
+function seek(t){T=Math.max(0,Math.min(t,plan?plan.dur:0));nextEv=plan?plan.events.findIndex(e=>e.t>T):0;if(nextEv<0)nextEv=plan.events.length}
+function frame(now){
+ const dt=Math.min(.1,(now-lastNow)/1000);lastNow=now;
+ if(playing&&plan){
+  const nt=T+dt;
+  while(nextEv<plan.events.length&&plan.events[nextEv].t<=nt){const e=plan.events[nextEv++];const at=ac?ac.currentTime+.02+(e.t-T):0;for(const q of e.cols)tone(q,at)}
+  T=nt;if(T>=plan.dur){setPlay(false)}
+  status();
+ }
+ if(V)V.draw(now);else drawBox(now);drawTape();requestAnimationFrame(frame);
+}
+function status(){
+ if(!plan||!plan.strips.length){$('#status').textContent='No notes yet.';return}
+ const p=posAt(T),st=plan.strips.find(s=>p<s.rowStart+s.teeth*2+1)||plan.strips[plan.strips.length-1];
+ const step=Math.max(0,Math.min(st.steps.length,Math.round((p-st.rowStart-LEAD*2)/2)));
+ $('#status').textContent=`Strip ${st.k+1} of ${plan.strips.length} · step ${step} of ${st.steps.length} · ${fmt(T)} of ${fmt(plan.dur)}`;
+}
+const fmt=t=>`${Math.floor(t/60)}:${String(Math.floor(t%60)).padStart(2,'0')}`;
+function setPlay(on){
+ if(on&&plan&&T>=plan.dur-.01)seek(0);
+ playing=on;if(on)audio();
+ $('#playTxt').textContent=on?'Pause':'Play';$('#playIcon').setAttribute('d',on?'M6 4h4v16H6zM14 4h4v16h-4z':'M7 4v16l13-8z');
+}
+
+/* ---------- UI build ---------- */
+function rebuild(keep=true){
+ const p=plan?posAt(T):0;plan=makePlan();timeline();seek(keep?timeAt(p):0);
+ renderSongMsgs();renderPlan();status();save();
+}
+function renderSongMsgs(){
+ const m=plan.msgs.slice(0,8).map(([k,t])=>`<li class="${k}">${esc(t)}</li>`).join('');
+ const extra=plan.msgs.length>8?`<li>and ${plan.msgs.length-8} more</li>`:'';
+ $('#songMsgs').innerHTML=m+extra||`<li class="ok">${plan.nSteps} steps in ${plan.bars} bars, every note fits the comb.</li>`;
+}
+function renderParts(){
+ $('#presets').innerHTML=Object.entries(PRESETS).map(([n,p])=>`<button type="button" data-p="${n}"><i>${['base','frame','comb'].map(k=>`<b style="background:${p[k]}"></b>`).join('')}</i>&nbsp;${n}</button>`).join('');
+ $('#parts').innerHTML=PARTS.map(([k,l,d])=>`<div class="part"><div class="hd"><b>${l}</b><span>${d} · <span id="nm-${k}">${esc(filName(S.pal[k]))}</span></span></div>
+  <div class="sw" data-k="${k}">${FIL.map(f=>swBtn(l,f,k)).join('')}
+  <input type="color" value="${S.pal[k]}" aria-label="${l}: custom colour" data-c="${k}"></div></div>`).join('');
+ renderInlay();
+}
+function renderInlay(){
+ const r=$('#inlayRow');
+ if(S.text.method!=='inlay'){r.hidden=true;r.innerHTML='';return}
+ r.hidden=false;
+ r.innerHTML=`<div class="hd"><b>Text colour</b><span id="nm-ink">${esc(filName(S.pal.ink))}</span></div><div class="sw" data-k="ink">${FIL.map(f=>swBtn('Text',f,'ink')).join('')}<input type="color" value="${S.pal.ink}" aria-label="Text: custom colour" data-c="ink"></div>`;
+}
+function setCol(k,h){S.pal[k]=h.toLowerCase();document.querySelectorAll(`.sw[data-k="${k}"] button`).forEach(b=>b.setAttribute('aria-pressed',b.dataset.h===S.pal[k]));const n=$('#nm-'+k);if(n)n.textContent=filName(h);const ci=document.querySelector(`input[data-c="${k}"]`);if(ci)ci.value=S.pal[k];renderPlan();save()}
+document.addEventListener('click',e=>{
+ const sw=e.target.closest('.sw button');if(sw){setCol(sw.parentElement.dataset.k,sw.dataset.h);return}
+ const pr=e.target.closest('[data-p]');if(pr){S.pal={...PRESETS[pr.dataset.p]};renderParts();renderPlan();save();return}
+});
+document.addEventListener('input',e=>{if(e.target.dataset.c)setCol(e.target.dataset.c,e.target.value)});
+function renderText(){
+ const gk=GREEK.test(S.text.str);
+ $('#fonts').innerHTML=FONTS.map(([f,w,g,st])=>`<button type="button" data-f="${f}" aria-pressed="${S.text.font===f}"${gk&&!g?' class="nogreek" title="No Greek letters"':''} style="font-family:'${f}';font-weight:${w};font-style:${st||'normal'}">${f}${g?' <small>Ελ</small>':''}</button>`).join('');
+ $('#methods').innerHTML=METHODS.map(([k,l])=>`<button type="button" data-m="${k}" aria-pressed="${S.text.method===k}">${l}</button>`).join('');
+ $('#sizev').textContent=S.text.size+' mm';
+ renderInlay();
+}
+$('#fonts').onclick=e=>{const b=e.target.closest('button');if(!b)return;S.text.font=b.dataset.f;loadFont();renderText();renderPlan();save()};
+$('#methods').onclick=e=>{const b=e.target.closest('button');if(!b)return;S.text.method=b.dataset.m;renderText();renderPlan();save()};
+$('#txt').oninput=e=>{const was=GREEK.test(S.text.str);S.text.str=e.target.value;if(GREEK.test(S.text.str)!==was)renderText();loadFont();renderPlan();save()};
+$('#size').oninput=e=>{S.text.size=+e.target.value;$('#sizev').textContent=S.text.size+' mm';renderPlan();save()};
+function loadFont(){const f=FONTS.find(f=>f[0]===S.text.font);if(document.fonts&&f)document.fonts.load(`${f[3]||'normal'} ${f[1]} 20px "${f[0]}"`,S.text.str||'Aa').then(()=>renderPlan()).catch(()=>{})}
+function textMsgs(){
+ const m=[];const t=S.text;
+ if(!t.str.trim())return '<li>No text: the front of the base stays plain.</li>';
+ if(textW>100)m.push(['err',`About ${textW.toFixed(0)} mm wide, wider than the 100 mm of flat space; make it smaller or shorter.`]);
+ else m.push(['ok',`About ${textW.toFixed(0)} mm wide and ${t.size} mm tall; fits.`]);
+ const ff=FONTS.find(f=>f[0]===t.font)||FONTS[0];
+ if(GREEK.test(t.str)&&!ff[2])m.push(['err',`${t.font} has no Greek letters, so the screen shows a stand-in font and the print would not match. Pick a font marked Ελ.`]);
+ if(t.size<9&&['Pacifico','Playfair Display','Comfortaa','GFS Didot'].includes(t.font))m.push(['',`${t.font} has thin strokes; below 9 mm some may print thinner than the nozzle.`]);
+ if(t.method==='inlay')m.push(['','Two-colour inlay needs an AMS, or a filament change paused at the right layer.']);
+ return m.map(([k,s])=>`<li class="${k}">${esc(s)}</li>`).join('');
+}
+function filNeed(stripMm){
+ const P=S.pal,u={},add=(h,l,cm3)=>{const f=filOf(h);(u[h]=u[h]||{h,parts:[],g:0}).parts.push(l);u[h].g+=cm3*(f?f.d:1.24)*MARGIN};
+ for(const [k,l] of PARTS)add(P[k],l,k==='strip'?stripMm*STRIP_CM3_MM:VOL[k]);
+ if(S.text.method==='inlay'&&S.text.str.trim())add(P.ink,'Text inlay',.3);
+ return Object.values(u);
+}
+function colMsgs(need){
+ const m=[],c=filOf(S.pal.comb);
+ if(c&&(c.t==='matte'||c.t==='marble'))m.push(['err',`The comb is in ${c.n}, a ${c.t} PLA. Its filler makes thin teeth more brittle and can dull and detune the sound; PLA Basic or PLA+ is safer for the comb.`]);
+ if(!c)m.push(['','The comb colour is not one of your filaments.']);
+ for(const u of need){const f=filOf(u.h);if(f&&f.g!=null&&u.g>f.g)m.push(['err',`${f.n}: about ${Math.ceil(u.g)} g needed, ${f.g<=0?'none':f.g+' g'} in stock.`])}
+ const unk=need.map(u=>filOf(u.h)).filter(f=>f&&f.g==null);
+ if(unk.length)m.push(['',`Not tracked in the workbench, so check the spool: ${unk.map(f=>f.n).join(', ')}.`]);
+ if(!m.length)m.push(['ok','Every colour is one of your filaments and there is enough of each.']);
+ return m.map(([k,s])=>`<li class="${k}">${esc(s)}</li>`).join('');
+}
+function renderPlan(){
+ if(!plan)return;
+ const P=S.pal;measure();
+ $('#nStrips').textContent=`${plan.strips.length} strip${plan.strips.length===1?'':'s'}`;
+ const tot=plan.strips.reduce((a,s)=>a+s.mm,0);
+ $('#stripSum').textContent=plan.strips.length?`${(tot/10).toFixed(1)} cm of strip in all, up to ${plan.cap} sixteenths per strip`:'';
+ $('#strips').innerHTML=plan.strips.map(st=>`<div class="strip"><div class="t"><b>Strip ${st.k+1}</b><span>${st.steps.length} steps · ${st.pins} pins · ${st.mm.toFixed(0)} × 82 mm</span></div><canvas data-s="${st.k}" aria-label="Pin map of strip ${st.k+1}"></canvas><div class="fit" title="Length against the bed"><i style="width:${Math.min(100,st.mm/(S.bed+6)*100)}%"></i></div></div>`).join('');
+ document.querySelectorAll('#strips canvas').forEach(cv=>{const st=plan.strips[+cv.dataset.s],[W,H]=fit(cv),c=cv.getContext('2d');c.setTransform(dpr,0,0,dpr,0,0);
+  const sx=W/(st.teeth*2),sy=H/27;c.fillStyle=P.strip;c.fillRect(0,0,W,H);c.strokeStyle='rgba(0,0,0,.2)';c.strokeRect(.5,.5,W-1,H-1);
+  c.fillStyle=shade(P.strip,lum(P.strip)>.4?-.55:.45);st.steps.forEach((cols,j)=>{for(const q of cols)c.fillRect((LEAD*2+j*2)*sx,H-(q+1.5)*sy,Math.max(1.5,sx*1.2),Math.max(1.5,sy*.9))})});
+ const need=filNeed(tot);
+ $('#filaments').innerHTML=need.map(u=>{const f=filOf(u.h),short=f&&f.g!=null&&u.g>f.g;return `<dt><span class="chip" style="background:${u.h}"></span>${esc(filName(u.h))}</dt><dd>${esc(u.parts.join(', '))}<br><span class="${short?'bad':'note'}">about ${Math.ceil(u.g)} g · ${f?stockTxt(f):'not one of your filaments'}${short?', not enough':''}</span></dd>`}).join('')+`<dt>Colours</dt><dd>${need.length}, about ${Math.ceil(need.reduce((a,u)=>a+u.g,0))} g in all</dd>`;
+ $('#colMsgs').innerHTML=colMsgs(need);
+ const f=FONTS.find(f=>f[0]===S.text.font),m=METHODS.find(m=>m[0]===S.text.method);
+ $('#textSum').innerHTML=S.text.str.trim()?`<dt>Text</dt><dd>“${esc(S.text.str)}”</dd><dt>Font</dt><dd>${esc(f[0])}</dd><dt>Size</dt><dd>${S.text.size} mm, about ${textW.toFixed(0)} mm wide</dd><dt>Method</dt><dd>${esc(m[1])}: ${esc(m[2])}</dd>`:'<dt>Text</dt><dd>None</dd>';
+ $('#textMsgs').innerHTML=textMsgs();
+ if(V)V.sync();
+ const songName=(SONGS.find(s=>s.id===S.song.id)||{name:'My song'}).name;
+ const spec=[`MUSIC BOX SPEC`,`Printer bed: ${S.bed===250?'P2S (256 mm)':'A1 mini (180 mm)'}`,``,`COLOURS`,
+  ...PARTS.map(([k,l])=>`${l}: ${filFull(P[k])} (${P[k]})`),
+  ``,`FILAMENT USE (estimate, 10% margin)`,...need.map(u=>`${filFull(u.h)}: about ${Math.ceil(u.g)} g`),
+  ``,`TEXT ON BASE`,S.text.str.trim()?`"${S.text.str}", ${f[0]}, ${S.text.size} mm, ${m[1].toLowerCase()}${S.text.method==='inlay'?` in ${filFull(P.ink)} (${P.ink})`:''}, about ${textW.toFixed(0)} mm wide`:'none',
+  ``,`SONG: ${songName}${S.song.tr?`, transposed ${S.song.tr>0?'+':''}${S.song.tr}`:''}${S.song.fold?', out-of-range notes moved by octaves':''}`,
+  `${plan.strips.length} strip(s): ${plan.strips.map(s=>s.mm.toFixed(0)+' mm').join(', ')}`,``,S.song.text.trim()].join('\n');
+ $('#spec').textContent=spec;
+}
+$('#copy').onclick=async()=>{const t=$('#spec').textContent;try{await navigator.clipboard.writeText(t);$('#copy').textContent='Copied'}catch(e){const r=document.createRange();r.selectNodeContents($('#spec'));const sel=getSelection();sel.removeAllRanges();sel.addRange(r);$('#copy').textContent='Selected, press copy'}setTimeout(()=>$('#copy').textContent='Copy spec',2000)};
+
+/* song controls */
+$('#songSel').innerHTML=SONGS.map(s=>`<option value="${s.id}">${esc(s.name)}</option>`).join('')+'<option value="custom">My song</option>';
+$('#songSel').onchange=e=>{const s=SONGS.find(x=>x.id===e.target.value);S.song.id=e.target.value;if(s){S.song.text=s.text;$('#songTxt').value=s.text;S.bpm=s.bpm;$('#bpm').value=s.bpm;$('#bpmv').textContent=s.bpm}rebuild(false)};
+let tmr=0;$('#songTxt').oninput=e=>{S.song.text=e.target.value;if(S.song.id!=='custom'){S.song.id='custom';$('#songSel').value='custom'}clearTimeout(tmr);tmr=setTimeout(()=>rebuild(true),250)};
+$('#tr').oninput=e=>{S.song.tr=Math.max(-24,Math.min(24,parseInt(e.target.value)||0));rebuild(true)};
+$('#fold').onchange=e=>{S.song.fold=e.target.checked;rebuild(true)};
+$('#bpm').oninput=e=>{S.bpm=+e.target.value;$('#bpmv').textContent=S.bpm;rebuild(true)};
+$('#sound').onchange=e=>{S.sound=e.target.value;save()};
+$('#swap').onchange=e=>{S.swap=e.target.checked;rebuild(true)};
+$('#bed').onchange=e=>{S.bed=+e.target.value;rebuild(false)};
+$('#play').onclick=()=>setPlay(!playing);
+$('#rew').onclick=()=>{seek(0);status()};
+/* tabs */
+function tab(n){S.tab=n;for(const t of ['look','text','song']){$('#tab-'+t).setAttribute('aria-selected',t===n);$('#v-'+t).hidden=t!==n}save()}
+document.querySelector('.tabs').onclick=e=>{const b=e.target.closest('button');if(b)tab(b.id.slice(4))};
+/* drag the tape */
+tp.addEventListener('pointerdown',e=>{if(!plan)return;audio();tapeDrag={x:e.clientX,p:posAt(T),was:playing};setPlay(false);tp.setPointerCapture(e.pointerId)});
+tp.addEventListener('pointermove',e=>{if(!tapeDrag)return;const H=tp.clientHeight,rp=PI/2*((H-26)/82),p=tapeDrag.p-(e.clientX-tapeDrag.x)/rp;const t0=T;seek(timeAt(p));
+ if(T>t0)for(const ev of plan.events)if(ev.t>t0&&ev.t<=T)for(const q of ev.cols)tone(q);status()});
+const endDrag=()=>{if(tapeDrag&&tapeDrag.was)setPlay(true);tapeDrag=null};
+tp.addEventListener('pointerup',endDrag);tp.addEventListener('pointercancel',endDrag);
+document.addEventListener('keydown',e=>{if(e.code==='Space'&&!e.target.closest('input,textarea,select,button')){e.preventDefault();setPlay(!playing)}});
+
+/* ---------- persistence & boot ---------- */
+function save(){try{localStorage.setItem('mbplanner.v1',JSON.stringify(S))}catch(e){}}
+function start(data){
+ let st=data&&data.pal?data:null;
+ if(!st)try{st=JSON.parse(localStorage.getItem('mbplanner.v1'))}catch(e){}
+ if(st&&st.pal&&st.text&&st.song){
+  if(st.v!==2){st={...st,v:2,pal:{...S.pal}};if(st.text.str==='Music box'&&st.text.font==='Rubik')st.text={...st.text,str:S.text.str,font:S.text.font}}
+  S={...S,...st,pal:{...S.pal,...st.pal},text:{...S.text,...st.text},song:{...S.song,...st.song}};
+ }
+ $('#txt').value=S.text.str;$('#size').value=S.text.size;$('#songSel').value=S.song.id;$('#songTxt').value=S.song.text;
+ $('#tr').value=S.song.tr;$('#fold').checked=S.song.fold;$('#bpm').value=S.bpm;$('#bpmv').textContent=S.bpm;$('#sound').value=S.sound;$('#swap').checked=S.swap;$('#bed').value=String(S.bed);
+ renderParts();renderText();loadFont();tab(S.tab||'look');rebuild(false);
+ new ResizeObserver(()=>renderPlan()).observe($('#strips'));
+ new MutationObserver(()=>renderPlan()).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+ matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>renderPlan());
+ requestAnimationFrame(t=>{lastNow=t;frame(t)});
+}
+window.claude?.hot?.snapshot?.(()=>S);
+window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??null);
+}
+</script>
+</body>
+</html>
