@@ -195,7 +195,7 @@ kbd{font:12px/1 ui-monospace,Menlo,monospace;border:1px solid var(--line);border
     <label class="field" style="margin-top:8px"><span>Strip</span><select id="dense"><option value="0">Normal: a 16th is 3.1 mm of strip</option><option value="1">Dense: a 16th is 1.6 mm, twice the music per strip</option></select></label>
     <ul class="msgs" id="songMsgs"></ul>
     <div style="margin-top:10px"><button type="button" class="pbtn" id="openEditor">Write it on the note grid</button></div>
-    <p class="note">One word per 16th note. Notes like E6, C#5, Bb5; chords with +, as in A5+A4. Add :n to hold for n 16ths (B5:4 is a quarter note). A full stop is a rest, | is a bar line, and a word starting with # begins a comment. The comb plays G4 to G6, every semitone.</p>
+    <p class="note">One word per 16th note. Notes like E6, C#5, Bb5; chords with +, as in A5+A4. Add :n to hold for n 16ths (B5:4 is a quarter note). A full stop is a rest, | is a bar line, || is a bar line where a new strip starts, and a word starting with # begins a comment. The comb plays G4 to G6, every semitone.</p>
    </section>
   </div>
  </div>
@@ -204,7 +204,7 @@ kbd{font:12px/1 ui-monospace,Menlo,monospace;border:1px solid var(--line);border
 <section class="band" id="write" hidden>
  <div class="wrap panel">
   <div class="ehead">
-   <div><h2>Write music</h2><p>Rows are the 25 notes of the comb, from G4 at the bottom to G6 at the top; columns are sixteenth notes. Every note you place becomes one pin on the strip. A long song carries on onto more strips, each the size of the printer bed; orange dashed lines show where one ends.</p></div>
+   <div><h2>Write music</h2><p>Rows are the 25 notes of the comb, from G4 at the bottom to G6 at the top; columns are sixteenth notes. Every note you place becomes one pin on the strip. A long song carries on onto more strips, each the size of the printer bed. To choose where a strip ends, click the ruler and press ✂ Cut strip here; dashed lines are breaks added where the music no longer fits.</p></div>
    <button type="button" class="eb acc" id="edClaude">Copy for Claude</button>
   </div>
   <div class="eg songbar">
@@ -240,6 +240,7 @@ kbd{font:12px/1 ui-monospace,Menlo,monospace;border:1px solid var(--line);border
    <div class="eg">
     <label class="el">Time <select class="eb" id="edBar"></select></label>
     <label class="el">Pickup <input class="eb num" type="number" id="edPick" min="0" step="1" title="Sixteenths before the first full bar"></label>
+    <button type="button" class="eb" data-a="split" id="edSplit" title="Click the ruler to put the marker where a strip should end, then press this">✂ Cut strip here</button>
     <label class="el">Strip <select class="eb" id="edDense" title="Dense fits twice the music on a strip; the same note cannot sound on two sixteenths in a row"><option value="0">Normal</option><option value="1">Dense</option></select></label>
     <button type="button" class="eb" data-a="zout" id="edZoomOut" aria-label="Zoom out">−</button>
     <button type="button" class="eb" data-a="zin" id="edZoomIn" aria-label="Zoom in">+</button>
@@ -379,12 +380,13 @@ let plan=null,T=0,playing=false,starN=new Float64Array(PINS),flash=new Float64Ar
 
 /* ---------- song parsing & splitting (same rules as songstrip.py) ---------- */
 function parse(text,tr,fold){
- const bars=[],msgs=[];let bar=[];
+ const bars=[],msgs=[];let bar=[],cutNext=false;
  text.split('\n').forEach((line,li)=>{
   line=line.replace(/(^|\s)#.*$/,'');
   for(const tok of line.split(/\s+/).filter(Boolean)){
-   if(tok==='|'){if(bar.length){bars.push(bar);bar=[]}continue}
+   if(tok==='|'||tok==='||'){if(bar.length){bars.push(bar);bar=[]}if(tok==='||')cutNext=true;continue}
    const m=/^(.+?)(?::(\d+))?$/.exec(tok),hold=m[2]?Math.max(1,+m[2]):1;
+   if(cutNext&&!bar.length){bar.cut=true;cutNext=false}
    const cols=new Set();
    if(m[1]!=='.')for(const n of m[1].split('+')){
     const q=/^([A-Ga-g])([#b]?)(-?\d)$/.exec(n);
@@ -405,10 +407,11 @@ const RPS=()=>S.song.dense?1:2;   // pin rows per sixteenth
 function makePlan(){
  const {bars,msgs}=parse(S.song.text,S.song.tr,S.song.fold);
  const rs=RPS(),maxTeeth=Math.floor(S.bed/PI),capRows=maxTeeth*2-(LEAD+TAIL)*2,cap=Math.floor((capRows-1)/rs)+1;
- const strips=[];let cur=[];
- const push=()=>{if(cur.length){strips.push(cur.flat());cur=[]}};
+ const strips=[],man=[];let cur=[],curCut=false;
+ const push=()=>{if(cur.length){strips.push(cur.flat());man.push(curCut);cur=[];curCut=false}};
  for(let b of bars){
-  while(b.length>cap){msgs.push(['',`A bar of ${b.length} steps is longer than one strip, so it is split inside the bar`]);push();strips.push(b.slice(0,cap));b=b.slice(cap)}
+  if(b.cut&&strips.length+cur.length){push();curCut=true}
+  while(b.length>cap){msgs.push(['',`A bar of ${b.length} steps is longer than one strip, so it is split inside the bar`]);push();strips.push(b.slice(0,cap));man.push(curCut);curCut=false;b=b.slice(cap)}
   if(cur.flat().length+b.length>cap)push();
   cur.push(b);
  }
@@ -421,7 +424,9 @@ function makePlan(){
   const full=steps.length;
   while(steps.length>1&&!steps[steps.length-1].length)steps=steps.slice(0,-1);
   const music=(steps.length-1)*rs+1,teeth=LEAD+Math.ceil(music/2)+TAIL;
-  const st={k,steps,full,teeth,mm:teeth*PI,rowStart:row,pins:steps.reduce((a,s)=>a+s.length,0)};row+=teeth*2+14;return st});
+  const st={k,steps,full,teeth,mm:teeth*PI,cut:!!man[k],rowStart:row,pins:steps.reduce((a,s)=>a+s.length,0)};row+=teeth*2+14;return st});
+ const nCut=out.filter(st=>st.cut).length,nAuto=out.length-1-nCut;
+ if(nCut&&nAuto>0)msgs.push(['',`${nAuto} more strip break${nAuto>1?'s were':' was'} added where the music between your cuts no longer fits one strip (dashed in the note editor).`]);
  const nSteps=bars.reduce((a,b)=>a+b.length,0);
  return {strips:out,msgs,nSteps,cap,bars:bars.length,clash,rs};
 }
@@ -872,7 +877,7 @@ tp.addEventListener('pointerup',endDrag);tp.addEventListener('pointercancel',end
 document.addEventListener('keydown',e=>{if(e.code==='Space'&&!e.target.closest('input,textarea,select,button')){e.preventDefault();setPlay(!playing)}});
 
 /* ---------- note editor (piano roll): rows are the 25 comb notes, columns are 16ths ---------- */
-const ED={notes:[],sel:new Set(),bar:16,pickup:0,cw:24,rh:18,tool:'draw',len:2,undo:[],redo:[],clip:null,head:0,play:false,pos:0,t0:0,q:[],qi:0,end:0,drag:null,lastTap:null,C:{},msgs:[],id:1};
+const ED={cuts:new Set(),notes:[],sel:new Set(),bar:16,pickup:0,cw:24,rh:18,tool:'draw',len:2,undo:[],redo:[],clip:null,head:0,play:false,pos:0,t0:0,q:[],qi:0,end:0,drag:null,lastTap:null,C:{},msgs:[],id:1};
 const RUL=24,mode={cur:'box'},ZOOMS=[12,16,20,24,32,40];
 const isBlack=j=>[1,3,6,8,10].includes((LOW+j)%12);
 const EE={keys:$('#keys'),roll:$('#roll'),sc:$('#rollScroll'),sp:$('#rollSpace')};
@@ -880,7 +885,7 @@ const kc=EE.keys.getContext('2d'),rc=EE.roll.getContext('2d');
 const nid=()=>ED.id++;
 const findN=id=>ED.notes.find(n=>n.id===id);
 const edEnd=()=>ED.notes.reduce((a,n)=>Math.max(a,n.s+n.l),0);
-const edState=()=>JSON.stringify({n:ED.notes,b:ED.bar,p:ED.pickup});
+const edState=()=>JSON.stringify({n:ED.notes,b:ED.bar,p:ED.pickup,c:[...ED.cuts].sort((a,b)=>a-b)});
 const clock=()=>ac?ac.currentTime:performance.now()/1000;
 function barStarts(upTo){const b=[0];let x=ED.pickup>0?ED.pickup:ED.bar;while(x<=upTo){b.push(x);x+=ED.bar}return b}
 const relBeat=s=>ED.pickup?(((s-ED.pickup)%ED.bar)+ED.bar)%ED.bar:s%ED.bar;
@@ -891,22 +896,27 @@ function edSteps(){const vis=Math.ceil((EE.sc.clientWidth||600)/ED.cw)+1,need=Ma
 function edExport(){
  const head='# Written in the note editor';if(!ED.notes.length)return head+'\n';
  const on=new Map();for(const n of ED.notes){if(!on.has(n.s))on.set(n.s,new Set());on.get(n.s).add(n.p)}
- const end=edEnd(),lastOn=Math.max(...on.keys()),bs=barStarts(end+ED.bar*2),lines=[];let line=[];
+ const end=edEnd(),lastOn=Math.max(...on.keys()),bs=barStarts(end+ED.bar*2),lines=[],cuts=new Set([...ED.cuts].filter(c=>c>0&&c<=lastOn));let line=[];
  for(let i=0;i+1<bs.length&&bs[i]<=lastOn;i++){
   const a=bs[i],b=bs[i+1]>lastOn?Math.min(bs[i+1],Math.max(end,lastOn+1)):bs[i+1],toks=[];let s=a;
-  while(s<b){let e=s+1;while(e<b&&!on.has(e))e++;
+  if(a>0&&cuts.has(a)){if(line.length){lines.push(line.join(' '));line=[]}lines.push('||')}
+  while(s<b){if(s>a&&cuts.has(s))toks.push('||');let e=s+1;while(e<b&&!on.has(e)&&!cuts.has(e))e++;
    const t=on.has(s)?[...on.get(s)].sort((x,y)=>y-x).map(p=>nn(LOW+p)).join('+'):'.';toks.push(t+(e-s>1?':'+(e-s):''));s=e}
   line.push(toks.join(' ')+' |');if(line.length===4){lines.push(line.join(' '));line=[]}
  }
  if(line.length)lines.push(line.join(' '));
  return head+'\n'+lines.join('\n');
 }
+function cutsOf(text){const c=new Set();let s=0;
+ for(const line of text.split('\n'))for(const tok of line.replace(/(^|\s)#.*$/,'').split(/\s+/).filter(Boolean)){
+  if(tok==='||'){if(s>0)c.add(s);continue}if(tok==='|')continue;const m=/^(.+?)(?::(\d+))?$/.exec(tok);s+=m[2]?Math.max(1,+m[2]):1}
+ return c}
 function edImport(text,tr,fold){
  const notes=[],msgs=[],bars=[];let s=0,b0=0;
  text.split('\n').forEach((line,li)=>{
   line=line.replace(/(^|\s)#.*$/,'');
   for(const tok of line.split(/\s+/).filter(Boolean)){
-   if(tok==='|'){if(s>b0){bars.push(s-b0);b0=s}continue}
+   if(tok==='|'||tok==='||'){if(s>b0){bars.push(s-b0);b0=s}continue}
    const m=/^(.+?)(?::(\d+))?$/.exec(tok),hold=m[2]?Math.max(1,+m[2]):1;
    if(m[1]!=='.')for(const n of m[1].split('+')){
     const q=/^([A-Ga-g])([#b]?)(-?\d)$/.exec(n);if(!q){msgs.push(`Line ${li+1}: “${n}” is not a note`);continue}
@@ -929,7 +939,7 @@ function edLoad(){
  if(r&&r.text===S.song.text&&!S.song.tr&&!S.song.fold){ED.notes=r.notes.map(n=>({p:n.p,s:n.s,l:n.l,id:nid()}));ED.bar=r.bar;ED.pickup=r.pickup;ED.msgs=[]}
  else{const im=edImport(S.song.text,S.song.tr,S.song.fold);ED.notes=im.notes;ED.bar=im.bar;ED.pickup=im.pickup;ED.msgs=im.msgs;
   if(S.song.tr||S.song.fold)ED.msgs.unshift('The song is shown after its transpose and octave settings; your first change writes it that way.')}
- ED.sel.clear();ED.undo=[];ED.redo=[];ED.head=0;edUI();edStatus();songUI();edDraw();
+ ED.cuts=cutsOf(S.song.text);ED.sel.clear();ED.undo=[];ED.redo=[];ED.head=0;edUI();edStatus();songUI();edDraw();
 }
 function dedupe(){const seen=new Set(),keep=[];for(const n of [...ED.notes].sort((a,b)=>ED.sel.has(b.id)-ED.sel.has(a.id))){const k=n.p+':'+n.s;if(seen.has(k))continue;seen.add(k);keep.push(n)}
  if(keep.length!==ED.notes.length){const ids=new Set(keep.map(n=>n.id));ED.notes=ED.notes.filter(n=>ids.has(n.id))}}
@@ -943,7 +953,7 @@ function edCommit(){
  edUI();edStatus();edDraw();
 }
 function change(fn){const before=edState();fn();if(edState()!==before){ED.undo.push(before);if(ED.undo.length>200)ED.undo.shift();ED.redo=[];edCommit()}else{edUI();edDraw()}}
-function restore(str){const o=JSON.parse(str);ED.notes=o.n;ED.bar=o.b;ED.pickup=o.p;ED.sel=new Set([...ED.sel].filter(id=>findN(id)));edCommit()}
+function restore(str){const o=JSON.parse(str);ED.notes=o.n;ED.bar=o.b;ED.pickup=o.p;ED.cuts=new Set(o.c||[]);ED.sel=new Set([...ED.sel].filter(id=>findN(id)));edCommit()}
 function edUndo(){if(!ED.undo.length)return;ED.redo.push(edState());restore(ED.undo.pop())}
 function edRedo(){if(!ED.redo.length)return;ED.undo.push(edState());restore(ED.redo.pop())}
 
@@ -961,7 +971,9 @@ function edDup(){const ns=selNotes();if(!ns.length)return;const c=clipOf(ns);pas
 function edNudge(ds,dp,dl){const ns=selNotes();if(!ns.length)return;
  const minS=Math.min(...ns.map(n=>n.s)),minP=Math.min(...ns.map(n=>n.p)),maxP=Math.max(...ns.map(n=>n.p));
  if(minS+ds<0||minP+dp<0||maxP+dp>PINS-1)return;
- change(()=>{for(const n of ns){n.s+=ds;n.p+=dp;n.l=Math.max(1,n.l+dl)}});if(dp&&ns.length===1)tone(ns[0].p)}
+ change(()=>{for(const n of ns){n.s+=ds;n.p+=dp;n.l=Math.max(1,n.l+dl)}if(ds&&ns.length===ED.notes.length)shiftCuts(ds)});if(dp&&ns.length===1)tone(ns[0].p)}
+// moving the whole song in time takes your strip cuts along
+function shiftCuts(ds){ED.cuts=new Set([...ED.cuts].map(c=>c+ds).filter(c=>c>0))}
 let toastT=0;function toast(t){const el=$('#edToast');el.textContent=t;clearTimeout(toastT);toastT=setTimeout(()=>el.textContent='',1600)}
 
 /* playback */
@@ -983,7 +995,7 @@ function edTick(){
 function edColors(){const pr=$('#edProbe'),g=v=>{pr.style.color=`var(${v})`;return getComputedStyle(pr).color};
  ED.C={bg:g('--field'),ink:g('--pInk'),muted:g('--muted'),panel:g('--panel'),line:g('--line')};
  const [r,gg,b]=ED.C.bg.match(/\d+/g).map(Number);ED.C.dark=(r*.3+gg*.59+b*.11)/255<.5}
-function edDraw(){
+function edDraw(){cutUI();
  if(mode.cur!=='write')return;
  const H=RUL+PINS*ED.rh,steps=edSteps(),W=steps*ED.cw,C=ED.C;
  EE.sp.style.width=W+'px';EE.sp.style.height=H+'px';EE.roll.style.height=H+'px';EE.keys.style.height=H+'px';EE.roll.style.width=EE.sc.clientWidth+'px';
@@ -1001,8 +1013,8 @@ function edDraw(){
  c.font='500 12px Rubik,sans-serif';c.textBaseline='middle';c.textAlign='left';
  bs.forEach((b,i)=>{if(b<s0-ED.bar||b>s1)return;c.fillStyle=C.muted;c.fillRect(b*ED.cw,RUL-8,1,8);const num=ED.pickup?i:i+1;if(num>0)c.fillText(String(num),b*ED.cw+4,RUL/2)});
  // strip breaks from the plan
- if(plan&&plan.strips.length>1){let acc=0;plan.strips.forEach((st,k)=>{if(k){const x=acc*ED.cw;c.strokeStyle='#ff7a1a';c.lineWidth=2;c.setLineDash([6,5]);c.beginPath();c.moveTo(x,RUL);c.lineTo(x,RUL+PINS*ED.rh);c.stroke();c.setLineDash([]);
-  c.fillStyle='#ff7a1a';c.font='600 12px Rubik,sans-serif';const t=`Strip ${k+1}`,tw=c.measureText(t).width;c.fillRect(x,2,tw+10,RUL-4);c.fillStyle='#1a1a1a';c.fillText(t,x+5,RUL/2)}acc+=st.full})}
+ if(plan&&plan.strips.length>1){let acc=0;plan.strips.forEach((st,k)=>{if(k){const x=acc*ED.cw;c.strokeStyle='#ff7a1a';c.lineWidth=st.cut?3:2;c.setLineDash(st.cut?[]:[6,5]);c.beginPath();c.moveTo(x,RUL);c.lineTo(x,RUL+PINS*ED.rh);c.stroke();c.setLineDash([]);
+  c.fillStyle='#ff7a1a';c.font='600 12px Rubik,sans-serif';const t=st.cut?`✂ Strip ${k+1}`:`Strip ${k+1} · auto`,tw=c.measureText(t).width;c.fillRect(x,2,tw+10,RUL-4);c.fillStyle='#1a1a1a';c.fillText(t,x+5,RUL/2)}acc+=st.full})}
  // notes
  const now=performance.now();
  for(const n of ED.notes){if(n.s+n.l<s0-1||n.s>s1)continue;
@@ -1076,6 +1088,7 @@ function endDragEd(){
   if(d.toggle)ED.sel.delete(d.toggle);
   ED.lastTap={id:d.anchor.id,t:performance.now()};edUI();edDraw();return}
  if(d.mode==='new'||d.mode==='len')ED.len=Math.max(1,d.anchor.l);
+ if(d.mode==='move'&&!d.copies.length&&d.orig.length===ED.notes.length){const o=d.orig.find(o=>o.id===d.anchor.id);if(o&&d.anchor.s!==o.s)shiftCuts(d.anchor.s-o.s)}
  if(edState()!==d.before){ED.undo.push(d.before);if(ED.undo.length>200)ED.undo.shift();ED.redo=[]}
  edCommit();
 }
@@ -1106,6 +1119,11 @@ document.addEventListener('keydown',e=>{
 /* toolbar */
 const LENS=[[1,'1/16'],[2,'1/8'],[3,'1/8 dotted'],[4,'1/4'],[6,'1/4 dotted'],[8,'1/2'],[16,'Whole']];
 const BARS=[[16,'4/4'],[12,'3/4 or 6/8'],[8,'2/4'],[6,'3/8']];
+function edSplit(){const h=Math.round(ED.head);if(!cutOk(h))return;
+ change(()=>{if(ED.cuts.has(h))ED.cuts.delete(h);else ED.cuts.add(h)});toast(ED.cuts.has(h)?'Strip cut here':'Cut removed');cutUI()}
+function cutOk(h){return ED.cuts.has(h)||(h>0&&ED.notes.length&&h<=Math.max(...ED.notes.map(n=>n.s)))}
+function cutUI(){const b=$('#edSplit');if(!b)return;const h=Math.round(ED.head),on=ED.cuts.has(h),t=on?'✂ Join strips here':'✂ Cut strip here';
+ if(b.textContent!==t)b.textContent=t;const dis=!cutOk(h);if(b.disabled!==dis)b.disabled=dis}
 function edUI(){
  document.querySelectorAll('[data-tool]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.tool===ED.tool));
  const L=$('#edLen');if(!LENS.some(l=>l[0]===ED.len))L.innerHTML=LENS.map(([v,t])=>`<option value="${v}">${t}</option>`).join('')+`<option value="${ED.len}">${ED.len} sixteenths</option>`;
@@ -1119,13 +1137,13 @@ function edUI(){
 }
 function edStatus(){
  const n=ED.notes.length,ns=plan?plan.strips.length:0,sd=60/S.bpm/4,dur=edEnd()*sd;
- $('#edStatus').textContent=n?`${n} note${n>1?'s':''} · ${fmt(dur)} at ${S.bpm} bpm · ${ns} strip${ns===1?'':'s'} on the ${S.bed===250?'P2S':'A1 mini'} (up to ${plan?plan.cap:0} sixteenths each${S.song.dense?', dense':''})${ED.sel.size?` · ${ED.sel.size} selected`:''}`:'Empty: click the grid to add a note.';
+ $('#edStatus').textContent=n?`${n} note${n>1?'s':''} · ${fmt(dur)} at ${S.bpm} bpm · ${ns} strip${ns===1?'':'s'} on the ${S.bed===250?'P2S':'A1 mini'}${ns?` (${plan.strips.map(st=>st.mm.toFixed(0)).join(', ')} mm)`:''}, up to ${plan?plan.cap:0} sixteenths each${S.song.dense?', dense':''}${ED.sel.size?` · ${ED.sel.size} selected`:''}`:'Empty: click the grid to add a note.';
  const cl=plan&&plan.clash.size?`<li class="err">${plan.clash.size} red note${plan.clash.size>1?'s':''}: the same note a sixteenth earlier, so a dense strip leaves ${plan.clash.size>1?'them':'it'} out.</li>`:'';
  $('#edMsgs').innerHTML=cl+ED.msgs.slice(0,6).map(m=>`<li>${esc(m)}</li>`).join('')+(ED.msgs.length>6?`<li>and ${ED.msgs.length-6} more</li>`:'');
 }
 $('#edTools').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const a=b.dataset.a;
  if(b.dataset.tool){ED.tool=b.dataset.tool;edUI();return}
- ({play:()=>edPlay(!ED.play),start:()=>{ED.head=0;EE.sc.scrollLeft=0;if(ED.play)edPlay(true);edDraw()},del:edDelete,copy:edCopy,cut:edCut,paste:edPaste,dup:edDup,undo:edUndo,redo:edRedo,
+ ({play:()=>edPlay(!ED.play),start:()=>{ED.head=0;EE.sc.scrollLeft=0;if(ED.play)edPlay(true);edDraw()},del:edDelete,copy:edCopy,cut:edCut,split:edSplit,paste:edPaste,dup:edDup,undo:edUndo,redo:edRedo,
   zin:()=>edZoom(1),zout:()=>edZoom(-1)}[a]||(()=>{}))()});
 function edZoom(dir){const i=ZOOMS.indexOf(ED.cw),ni=Math.max(0,Math.min(ZOOMS.length-1,i+dir));if(ni===i)return;
  const mid=(EE.sc.scrollLeft+EE.sc.clientWidth/2)/ED.cw;ED.cw=ZOOMS[ni];edDraw();EE.sc.scrollLeft=mid*ED.cw-EE.sc.clientWidth/2;edUI();edDraw()}
