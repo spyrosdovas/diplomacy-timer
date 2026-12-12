@@ -411,6 +411,13 @@ const ROWMM=PI/2,TAB_ROWS=6;
 const oddUp=r=>r%2?r:r+1;
 const toothLine=(g,rs)=>rs===2?g-1:(g%2?g:g-1);
 const pinLine=(g,rs)=>g-rs/2;
+// the puzzle knobs sit where no pin is, so each strip keeps only its own notes (as the STL generator does)
+const KNOB_R=3.6,KNOB_FIT=.15;
+function jointRoom(cut,pins){
+ const m=.35,x0=cut*ROWMM-.3,x1=cut*ROWMM+TAB_ROWS*ROWMM+KNOB_FIT+m,hw=KNOB_R+KNOB_FIT+m,lim=37.5-1.5-KNOB_R-KNOB_FIT;
+ const zs=pins.filter(([r])=>r*ROWMM+.75>x0&&r*ROWMM-.75<x1).map(([,c])=>(12-c)*3);
+ for(let z=-lim;z<=lim;z+=.25)if(!zs.some(b=>b-1<z+hw&&b+1>z-hw))return true;
+ return false}
 function makePlan(){
  const {bars,msgs}=parse(S.song.text,S.song.tr,S.song.fold);
  const rs=RPS(),join=S.join!==false,max=S.bed,g=s=>2*LEAD+s*rs;
@@ -451,6 +458,9 @@ function makePlan(){
   const rowStart=join?left_t+1:row,off=gg(st0)-(join?left_t+1:0);
   if(!join)row+=teeth*2+14;
   return {k,start:st0,steps,full,teeth,mm,off,tab:!final,socket:!first,cut:!!man[k],rowStart,pins:steps.reduce((a,s)=>a+s.length,0)}});
+ if(join){const pinsG=[];groups.forEach(([st0],k)=>strips[k].forEach((cols,j)=>cols.forEach(c=>pinsG.push([g(st0+j),c]))));
+  out.forEach((st,k)=>{if(k<last&&!jointRoom(pinLine(g(st.start+st.full),rs),pinsG))
+   msgs.push(['err',`Strips ${k+1} and ${k+2}: the notes on both sides of this cut leave no room for a puzzle joint. Move the cut a little, or choose separate strips.`])})}
  const nCut=out.filter(st=>st.cut).length,nAuto=out.length-1-nCut;
  if(nCut&&nAuto>0)msgs.push(['',`${nAuto} more strip break${nAuto>1?'s were':' was'} added where the music between your cuts no longer fits one strip (dashed in the note editor).`]);
  const nSteps=bars.reduce((a,b)=>a+b.length,0);
@@ -856,7 +866,7 @@ function renderPlan(){
  $('#nStrips').textContent=`${plan.strips.length} strip${plan.strips.length===1?'':'s'}`;
  const tot=plan.strips.reduce((a,s)=>a+s.mm,0);
  $('#swapRow').hidden=plan.join&&plan.strips.length>1;
- $('#joinNote').textContent=plan.join?(plan.strips.length>1?'Each strip has a tab at its back end that locks into the next one, so they feed as one long strip. An arrow and the strip number are engraved near the front of each.':'An arrow is engraved near the front, pointing the way the strip goes in.'):'An arrow and the strip number are engraved in the blank start of each strip.';
+ $('#joinNote').textContent=plan.join?(plan.strips.length>1?'Each strip ends in rounded puzzle knobs that lock into the next one, so they feed as one long strip. The knobs sit where there are no notes, so every strip carries only its own. An arrow and the strip number are engraved near the front of each.':'An arrow is engraved near the front, pointing the way the strip goes in.'):'An arrow and the strip number are engraved in the blank start of each strip.';
  $('#stripSum').textContent=plan.strips.length?`${(tot/10).toFixed(1)} cm of strip in all, up to ${plan.cap} sixteenths per strip`:'';
  $('#strips').innerHTML=plan.strips.map(st=>`<div class="strip"><div class="t"><b>Strip ${st.k+1}</b><span>${st.steps.length} steps · ${st.pins} pins · ${st.mm.toFixed(0)} × 82 mm</span></div><canvas data-s="${st.k}" aria-label="Pin map of strip ${st.k+1}"></canvas><div class="fit" title="Length against the bed"><i style="width:${Math.min(100,st.mm/(S.bed+6)*100)}%"></i></div></div>`).join('');
  document.querySelectorAll('#strips canvas').forEach(cv=>{const st=plan.strips[+cv.dataset.s],[W,H]=fit(cv),c=cv.getContext('2d');c.setTransform(dpr,0,0,dpr,0,0);
@@ -875,7 +885,7 @@ function renderPlan(){
   ``,`FILAMENT USE (estimate, 10% margin)`,...need.map(u=>`${filFull(u.h)}: about ${Math.ceil(u.g)} g`),
   ``,`TEXT ON BASE`,S.text.str.trim()?`"${S.text.str}"${S.text.deco==='hearts'?` with a heart on each side (${(S.text.size*.8).toFixed(1)} mm tall, ${(S.text.size*.35).toFixed(1)} mm from the text)`:''}, ${f[0]}, ${S.text.size} mm, ${m[1].toLowerCase()}${S.text.method==='inlay'?` in ${filFull(P.ink)} (${P.ink})`:''}, about ${textW.toFixed(0)} mm wide`:'none',
   ``,`SONG: ${songName}${S.song.tr?`, transposed ${S.song.tr>0?'+':''}${S.song.tr}`:''}${S.song.fold?', out-of-range notes moved by octaves':''}`,
-  `Strip ends: ${plan.join?'jigsaw joints, the music runs on from strip to strip':'separate strips with blank ends'}; feed arrow and strip number engraved near the front of each`,
+  `Strip ends: ${plan.join?'rounded puzzle joints placed clear of the notes, the music runs on from strip to strip':'separate strips with blank ends'}; feed arrow and strip number engraved near the front of each`,
   `Strip: ${S.song.dense?'dense, one pin row (1.57 mm) per sixteenth; turn the crank half as fast for the same tempo':'normal, two pin rows (3.14 mm) per sixteenth'}`,
   `${plan.strips.length} strip(s): ${plan.strips.map(s=>s.mm.toFixed(0)+' mm').join(', ')}`,``,S.song.text.trim()].join('\n');
  $('#spec').textContent=spec;
