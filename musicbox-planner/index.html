@@ -1180,7 +1180,9 @@ $('#edName').onblur=()=>songUI();
 let dlP=null;const dlNS=()=>dlP||(dlP=Promise.resolve(window.claude.use('downloads')).catch(()=>null));
 $('#edExport').onclick=async()=>{
  const name=songTitle(),json=JSON.stringify({type:'music-box-song',version:1,name,bpm:S.bpm,text:S.song.text,tr:S.song.tr,fold:S.song.fold,roll:rollFor()},null,1);
- const filename=(name.replace(/[^\p{L}\p{N} _-]+/gu,'').trim()||'song')+'.musicbox.json';
+ const GR={α:'a',β:'v',γ:'g',δ:'d',ε:'e',ζ:'z',η:'i',θ:'th',ι:'i',κ:'k',λ:'l',μ:'m',ν:'n',ξ:'x',ο:'o',π:'p',ρ:'r',σ:'s',ς:'s',τ:'t',υ:'y',φ:'f',χ:'ch',ψ:'ps',ω:'o'};
+ const latin=name.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[α-ωςΑ-Ω]/g,ch=>{const l=ch.toLowerCase(),t=GR[l]||'';return ch===l?t:t.charAt(0).toUpperCase()+t.slice(1)});
+ const filename=(latin.replace(/[^A-Za-z0-9 _-]+/g,'').trim().replace(/\s+/g,' ')||'song')+'.musicbox.json';
  if(window.claude&&typeof window.claude.use==='function'){
   const ns=await dlNS();if(!ns){toast('Saving to a file is not available in this view');return}
   try{await ns.save({filename,data:json});toast(`Saved ${filename}`)}
