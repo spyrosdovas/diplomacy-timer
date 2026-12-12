@@ -6,6 +6,7 @@ A single-page planner for a 3D-printed 25-note paper-strip music box (G4 to G6 c
 - Colour presets built from my own filaments, with a gram estimate per colour checked against stock.
 - Text on the front of the base, with fonts that have Greek letters marked "Ελ".
 - Songs written as text (one word per 16th note), played with a music-box sound and split into strips that fit the printer bed.
+- A note editor ("Write music"): a grid of 16ths with the 25 comb notes, where you add, stretch, move, copy and delete notes, play them back, and see where each strip ends. It writes the same song text the planner uses.
 - A spec to copy into Claude, from which the print files are made.
 
 The page is plain HTML and JavaScript with no build step. It loads three.js and Google Fonts from CDNs.
