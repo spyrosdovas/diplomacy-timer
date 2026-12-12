@@ -112,6 +112,7 @@ main[hidden],#write[hidden]{display:none}
 .eb.warn{background:#b3261e;border-color:#b3261e;color:#fff}
 .songbar{margin-top:14px;padding-bottom:12px;border-bottom:1px solid var(--line)}
 #edSongSel{max-width:min(300px,70vw)}
+#edSync a{color:inherit;font-weight:600}
 .el{display:inline-flex;align-items:center;gap:6px;font-size:15px;color:var(--muted)}
 .el b{color:var(--pInk);font-weight:500;min-width:2.2em}
 .seg2{display:inline-flex}.seg2 .eb:first-child{border-radius:10px 0 0 10px}.seg2 .eb:last-child{border-radius:0 10px 10px 0;margin-left:-1px}
@@ -202,7 +203,7 @@ kbd{font:12px/1 ui-monospace,Menlo,monospace;border:1px solid var(--line);border
 <section class="band" id="write" hidden>
  <div class="wrap panel">
   <div class="ehead">
-   <div><h2>Write music</h2><p>Rows are the 25 notes of the comb, from G4 at the bottom to G6 at the top; columns are sixteenth notes. Every note you place becomes one pin on the strip.</p></div>
+   <div><h2>Write music</h2><p>Rows are the 25 notes of the comb, from G4 at the bottom to G6 at the top; columns are sixteenth notes. Every note you place becomes one pin on the strip. A long song carries on onto more strips, each the size of the printer bed; orange dashed lines show where one ends.</p></div>
    <button type="button" class="eb acc" id="edClaude">Copy for Claude</button>
   </div>
   <div class="eg songbar">
@@ -216,6 +217,7 @@ kbd{font:12px/1 ui-monospace,Menlo,monospace;border:1px solid var(--line);border
    <input type="file" id="edFile" accept=".json,.txt,application/json,text/plain" hidden>
   </div>
   <p class="note" id="edSaved"></p>
+  <p class="note" id="edSync" hidden></p>
   <div class="etools" id="edTools">
    <div class="eg">
     <button type="button" class="eb acc" data-a="play"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path id="edPlayIcon" d="M7 4v16l13-8z" fill="currentColor"/></svg><span id="edPlayTxt">Play</span></button>
@@ -370,7 +372,7 @@ const stockTxt=f=>f.g==null?'stock not tracked':f.g<=0?`out of stock (${f.g} g)`
 const swBtn=(l,f,k)=>`<button type="button" class="${f.g!=null&&f.g<=0?'out':''}" style="background-color:${f.h}" title="${esc(f.f)} · ${stockTxt(f)}" aria-label="${l}: ${esc(f.n)}, ${stockTxt(f)}" aria-pressed="${S.pal[k]===f.h}" data-h="${f.h}"></button>`;
 
 /* ---------- state ---------- */
-let S={v:2,lib:[],pal:{...PRESETS['Evita pink']},text:{str:'Εβίτα',deco:'hearts',font:'Comfortaa',size:12,method:'engrave'},song:{id:'elise',text:FE,tr:0,fold:false},bpm:84,sound:'pla',swap:false,bed:250,tab:'look'};
+let S={v:2,lib:[],libDel:{},pal:{...PRESETS['Evita pink']},text:{str:'Εβίτα',deco:'hearts',font:'Comfortaa',size:12,method:'engrave'},song:{id:'elise',text:FE,tr:0,fold:false},bpm:84,sound:'pla',swap:false,bed:250,tab:'look'};
 let plan=null,T=0,playing=false,starN=new Float64Array(PINS),flash=new Float64Array(PINS).fill(-9),lastNow=0,tapeDrag=null;
 
 /* ---------- song parsing & splitting (same rules as songstrip.py) ---------- */
@@ -840,7 +842,7 @@ $('#copy').onclick=async()=>{const t=$('#spec').textContent;try{await navigator.
 let tmr=0;$('#songTxt').oninput=e=>{S.song.text=e.target.value;touchSong();clearTimeout(tmr);tmr=setTimeout(()=>rebuild(true),250)};
 $('#tr').oninput=e=>{S.song.tr=Math.max(-24,Math.min(24,parseInt(e.target.value)||0));touchSong();rebuild(true)};
 $('#fold').onchange=e=>{S.song.fold=e.target.checked;touchSong();rebuild(true)};
-$('#bpm').oninput=e=>{S.bpm=+e.target.value;$('#bpmv').textContent=S.bpm;const l=libGet(S.song.id);if(l)l.bpm=S.bpm;rebuild(true)};
+$('#bpm').oninput=e=>{S.bpm=+e.target.value;$('#bpmv').textContent=S.bpm;const l=libGet(S.song.id);if(l){l.bpm=S.bpm;l.at=Date.now();queuePush(l.id)}rebuild(true)};
 $('#sound').onchange=e=>{S.sound=e.target.value;save()};
 $('#swap').onchange=e=>{S.swap=e.target.checked;rebuild(true)};
 $('#bed').onchange=e=>{S.bed=+e.target.value;rebuild(false)};
@@ -1103,7 +1105,7 @@ function edUI(){
 }
 function edStatus(){
  const n=ED.notes.length,ns=plan?plan.strips.length:0,sd=60/S.bpm/4,dur=edEnd()*sd;
- $('#edStatus').textContent=n?`${n} note${n>1?'s':''} · ${fmt(dur)} at ${S.bpm} bpm · ${ns} strip${ns===1?'':'s'} on the ${S.bed===250?'P2S':'A1 mini'}${ED.sel.size?` · ${ED.sel.size} selected`:''}`:'Empty: click the grid to add a note.';
+ $('#edStatus').textContent=n?`${n} note${n>1?'s':''} · ${fmt(dur)} at ${S.bpm} bpm · ${ns} strip${ns===1?'':'s'} on the ${S.bed===250?'P2S':'A1 mini'} (up to ${plan?plan.cap:0} sixteenths each)${ED.sel.size?` · ${ED.sel.size} selected`:''}`:'Empty: click the grid to add a note.';
  $('#edMsgs').innerHTML=ED.msgs.slice(0,6).map(m=>`<li>${esc(m)}</li>`).join('')+(ED.msgs.length>6?`<li>and ${ED.msgs.length-6} more</li>`:'');
 }
 $('#edTools').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const a=b.dataset.a;
@@ -1146,7 +1148,7 @@ function touchSong(){
  if(!l){const base=songTitle();l={id:uid(),name:uniqueName(isExample(S.song.id)?`${base} (my version)`:base)};S.lib.push(l);S.song.id=l.id;made=true}
  Object.assign(l,{text:S.song.text,tr:S.song.tr,fold:S.song.fold,roll:rollFor(),bpm:S.bpm,at:Date.now()});
  if(made){fillSongSel();toast(`Saved as a new song: ${l.name}`)}
- songUI();save();
+ songUI();save();queuePush(l.id);
 }
 function openSong(id){
  const l=libGet(id),s=SONGS.find(x=>x.id===id);if(!l&&!s)return;
@@ -1160,7 +1162,7 @@ function newSong(from){
  const empty='# Written in the note editor\n';
  const l=from?{...from,id:uid(),name:uniqueName(from.name+' copy'),at:Date.now()}
   :{id:uid(),name:uniqueName('New song'),text:empty,tr:0,fold:false,roll:{notes:[],bar:16,pickup:0,text:empty},bpm:100,at:Date.now()};
- S.lib.push(l);save();openSong(l.id);toast(from?`Copied as ${l.name}`:`Started ${l.name}`);
+ S.lib.push(l);save();openSong(l.id);queuePush(l.id);toast(from?`Copied as ${l.name}`:`Started ${l.name}`);
  if(!from)setTimeout(()=>{const n=$('#edName');n.focus();n.select()},50);
 }
 $('#songSel').onchange=e=>openSong(e.target.value);
@@ -1172,9 +1174,9 @@ $('#edDelSong').onclick=e=>{
  const l=libGet(S.song.id);if(!l)return;const b=e.currentTarget;
  if(!delArm){b.textContent=`Delete “${l.name}”?`;b.classList.add('warn');delArm=setTimeout(()=>{delArm=0;b.textContent='Delete song';b.classList.remove('warn')},4000);return}
  clearTimeout(delArm);delArm=0;b.textContent='Delete song';b.classList.remove('warn');
- S.lib=S.lib.filter(x=>x!==l);const next=[...S.lib].sort((a,b)=>b.at-a.at)[0];openSong(next?next.id:'elise');toast(`Deleted ${l.name}`);
+ S.lib=S.lib.filter(x=>x!==l);S.libDel[l.id]=Date.now();queuePush(l.id);const next=[...S.lib].sort((a,b)=>b.at-a.at)[0];openSong(next?next.id:'elise');toast(`Deleted ${l.name}`);
 };
-$('#edName').oninput=e=>{const v=e.target.value.trim();if(!v)return;if(!libGet(S.song.id))touchSong();const l=libGet(S.song.id);l.name=v.slice(0,60);l.at=Date.now();fillSongSel();songUI();save()};
+$('#edName').oninput=e=>{const v=e.target.value.trim();if(!v)return;if(!libGet(S.song.id))touchSong();const l=libGet(S.song.id);l.name=v.slice(0,60);l.at=Date.now();fillSongSel();songUI();save();queuePush(l.id)};
 $('#edName').onblur=()=>songUI();
 /* inside Claude the page saves files through the downloads capability; on its own website it uses a normal download */
 let dlP=null;const dlNS=()=>dlP||(dlP=Promise.resolve(window.claude.use('downloads')).catch(()=>null));
@@ -1204,8 +1206,87 @@ $('#edFile').onchange=async e=>{
  const bpm=Number.isFinite(+d.bpm)?Math.max(40,Math.min(180,Math.round(+d.bpm))):S.bpm;
  const l={id:uid(),name:uniqueName(String(d.name||'Imported song').slice(0,60)),text:d.text,tr:Number.isInteger(d.tr)?Math.max(-24,Math.min(24,d.tr)):0,fold:!!d.fold,
   roll:okRoll(d.roll)?{notes:d.roll.notes.map(({p,s,l})=>({p,s,l})),bar:d.roll.bar,pickup:d.roll.pickup,text:d.text}:null,bpm,at:Date.now()};
- S.lib.push(l);save();openSong(l.id);toast(`Opened ${l.name}`);
+ S.lib.push(l);save();openSong(l.id);queuePush(l.id);toast(`Opened ${l.name}`);
 };
+
+/* ---------- shared library: when the page is served by the workbench server, songs sync for the signed-in owner ---------- */
+const SY={state:'off',busy:false,again:false,at:0,pending:new Set(),timer:0};
+async function songsApiCall(method,url,body){
+ const r=await fetch(url,{method,credentials:'same-origin',cache:'no-store',headers:body?{'Content-Type':'application/json','X-Songs':'1'}:{},body:body?JSON.stringify(body):undefined});
+ let j=null;try{j=await r.json()}catch(e){}return {status:r.status,json:j};
+}
+function setSync(st){
+ SY.state=st;const el=$('#edSync');el.hidden=st==='off';el.textContent='';
+ if(st==='off')return;
+ const t=document.createElement('span');el.append(t);
+ if(st==='signin'){t.textContent='Shared library: sign in to keep your songs on every device. ';const a=document.createElement('a');a.href='/production';a.target='_blank';a.rel='noopener';a.textContent='Sign in on the production page';el.append(a,document.createTextNode(', then come back here.'))}
+ else if(st==='ok')t.textContent=`Shared library: in step with every device (checked ${new Date(SY.at).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}).`;
+ else t.textContent='Shared library not reachable right now: songs are saved in this browser and go up when it is back.';
+}
+const wire=l=>({name:l.name,text:l.text,tr:l.tr||0,fold:!!l.fold,bpm:l.bpm,at:l.at,roll:l.roll||null});
+function applyServer(id,s,changed){
+ const l=libGet(id);
+ if(s.deleted){if(l){S.lib=S.lib.filter(x=>x!==l);changed.add(id)}delete S.libDel[id];return}
+ const v={id,name:s.name,text:s.text,tr:s.tr||0,fold:!!s.fold,roll:s.roll||null,bpm:s.bpm,at:s.at};
+ if(l)Object.assign(l,v);else S.lib.push(v);delete S.libDel[id];changed.add(id);
+}
+async function pushSong(id,changed){
+ const l=libGet(id),body=l?wire(l):S.libDel[id]?{deleted:true,at:S.libDel[id]}:null;if(!body)return true;
+ const r=await songsApiCall('PUT','/api/songs/'+encodeURIComponent(id),body);
+ if(r.status===200){if(!l)delete S.libDel[id];return true}
+ if(r.status===409&&r.json&&r.json.song){applyServer(id,r.json.song,changed);return true}
+ if(r.status===401){setSync('signin');return false}
+ throw new Error('push '+r.status);
+}
+function afterRemote(changed){
+ if(!changed.size)return;
+ if(ED.drag){setTimeout(()=>afterRemote(changed),400);return}
+ fillSongSel();
+ if(changed.has(S.song.id)){
+  if(libGet(S.song.id))openSong(S.song.id);
+  else{const next=[...S.lib].sort((a,b)=>b.at-a.at)[0];openSong(next?next.id:'elise')}
+  toast('Updated from another device');
+ }
+ songUI();
+}
+async function sync(){
+ if(SY.state==='off')return;if(SY.busy){SY.again=true;return}
+ SY.busy=true;const changed=new Set();
+ try{
+  const r=await songsApiCall('GET','/api/songs');
+  if(r.status===401){setSync('signin');return}
+  if(r.status!==200||!r.json||typeof r.json.songs!=='object')throw new Error('get '+r.status);
+  const srv=r.json.songs,push=[];
+  for(const [id,s] of Object.entries(srv)){
+   const l=libGet(id),del=S.libDel[id];
+   if(l){if(s.at>l.at)applyServer(id,s,changed);else if(l.at>s.at)push.push(id)}
+   else if(del){if(s.at>del)applyServer(id,s,changed);else if(s.deleted)delete S.libDel[id];else push.push(id)}
+   else if(!s.deleted)applyServer(id,s,changed);
+  }
+  for(const l of S.lib)if(!srv[l.id])push.push(l.id);
+  for(const id of Object.keys(S.libDel))if(!srv[id])delete S.libDel[id];
+  for(const id of push)if(!(await pushSong(id,changed)))return;
+  SY.at=Date.now();setSync('ok');
+ }catch(e){setSync('offline')}
+ finally{SY.busy=false;save();afterRemote(changed);if(SY.again){SY.again=false;setTimeout(sync,50)}}
+}
+function queuePush(id){
+ if(SY.state==='off')return;SY.pending.add(id);clearTimeout(SY.timer);
+ SY.timer=setTimeout(async()=>{
+  if(SY.state==='signin')return;
+  const ids=[...SY.pending];SY.pending.clear();const changed=new Set();
+  try{for(const id of ids)if(!(await pushSong(id,changed)))return;SY.at=Date.now();setSync('ok')}
+  catch(e){setSync('offline')}
+  save();afterRemote(changed);
+ },1200);
+}
+async function syncInit(){
+ if(!/^https?:$/.test(location.protocol))return;
+ let st=0;try{const r=await fetch('/api/songs',{credentials:'same-origin',cache:'no-store'});st=r.status}catch(e){return}
+ if(st!==200&&st!==401)return;
+ setSync(st===200?'ok':'signin');sync();
+ setInterval(sync,30000);addEventListener('focus',()=>sync());document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync()});
+}
 
 /* modes */
 function setMode(m,push=true){
@@ -1231,6 +1312,7 @@ function start(data){
  }
  if(!Array.isArray(S.lib))S.lib=[];
  if(!libGet(S.song.id)&&!isExample(S.song.id)){const l={id:uid(),name:uniqueName('My song'),text:S.song.text,tr:S.song.tr||0,fold:!!S.song.fold,roll:rollFor(),bpm:S.bpm,at:Date.now()};S.lib.push(l);S.song.id=l.id}
+ if(!S.libDel||typeof S.libDel!=='object')S.libDel={};
  fillSongSel();
  $('#txt').value=S.text.str;$('#size').value=S.text.size;$('#songTxt').value=S.song.text;
  $('#tr').value=S.song.tr;$('#fold').checked=S.song.fold;$('#bpm').value=S.bpm;$('#bpmv').textContent=S.bpm;$('#sound').value=S.sound;$('#swap').checked=S.swap;$('#bed').value=String(S.bed);
@@ -1240,6 +1322,7 @@ function start(data){
  new MutationObserver(()=>renderPlan()).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
  matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>renderPlan());
  requestAnimationFrame(t=>{lastNow=t;frame(t)});
+ syncInit();
 }
 window.claude?.hot?.snapshot?.(()=>S);
 window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??null);
