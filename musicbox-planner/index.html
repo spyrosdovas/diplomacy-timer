@@ -1176,11 +1176,19 @@ $('#edDelSong').onclick=e=>{
 };
 $('#edName').oninput=e=>{const v=e.target.value.trim();if(!v)return;if(!libGet(S.song.id))touchSong();const l=libGet(S.song.id);l.name=v.slice(0,60);l.at=Date.now();fillSongSel();songUI();save()};
 $('#edName').onblur=()=>songUI();
-$('#edExport').onclick=()=>{
- const name=songTitle(),data={type:'music-box-song',version:1,name,bpm:S.bpm,text:S.song.text,tr:S.song.tr,fold:S.song.fold,roll:rollFor()};
- const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,1)],{type:'application/json'}));
- a.download=(name.replace(/[^\p{L}\p{N} _-]+/gu,'').trim()||'song')+'.musicbox.json';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),10000);
- toast(`Saved ${a.download}`);
+/* inside Claude the page saves files through the downloads capability; on its own website it uses a normal download */
+let dlP=null;const dlNS=()=>dlP||(dlP=Promise.resolve(window.claude.use('downloads')).catch(()=>null));
+$('#edExport').onclick=async()=>{
+ const name=songTitle(),json=JSON.stringify({type:'music-box-song',version:1,name,bpm:S.bpm,text:S.song.text,tr:S.song.tr,fold:S.song.fold,roll:rollFor()},null,1);
+ const filename=(name.replace(/[^\p{L}\p{N} _-]+/gu,'').trim()||'song')+'.musicbox.json';
+ if(window.claude&&typeof window.claude.use==='function'){
+  const ns=await dlNS();if(!ns){toast('Saving to a file is not available in this view');return}
+  try{await ns.save({filename,data:json});toast(`Saved ${filename}`)}
+  catch(e){const c=e&&e.code;toast(c==='declined'?'Not saved':c==='host_unavailable'?'This app cannot save files; open the page in a browser':c==='rate_limited'?'A save is already waiting for you':'Saving to a file is not available here')}
+  return;
+ }
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([json],{type:'application/json'}));a.download=filename;
+ document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),10000);toast(`Saved ${filename}`);
 };
 $('#edImport').onclick=()=>$('#edFile').click();
 $('#edFile').onchange=async e=>{
