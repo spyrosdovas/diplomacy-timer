@@ -108,6 +108,10 @@ main[hidden],#write[hidden]{display:none}
 .eb:disabled{opacity:.4;cursor:default}
 .eb.acc{background:var(--acc);border-color:var(--acc);color:#1a1a1a;font-weight:600}
 .eb.num{width:68px}
+.eb.name{width:min(260px,60vw)}
+.eb.warn{background:#b3261e;border-color:#b3261e;color:#fff}
+.songbar{margin-top:14px;padding-bottom:12px;border-bottom:1px solid var(--line)}
+#edSongSel{max-width:min(300px,70vw)}
 .el{display:inline-flex;align-items:center;gap:6px;font-size:15px;color:var(--muted)}
 .el b{color:var(--pInk);font-weight:500;min-width:2.2em}
 .seg2{display:inline-flex}.seg2 .eb:first-child{border-radius:10px 0 0 10px}.seg2 .eb:last-child{border-radius:0 10px 10px 0;margin-left:-1px}
@@ -201,13 +205,23 @@ kbd{font:12px/1 ui-monospace,Menlo,monospace;border:1px solid var(--line);border
    <div><h2>Write music</h2><p>Rows are the 25 notes of the comb, from G4 at the bottom to G6 at the top; columns are sixteenth notes. Every note you place becomes one pin on the strip.</p></div>
    <button type="button" class="eb acc" id="edClaude">Copy for Claude</button>
   </div>
+  <div class="eg songbar">
+   <label class="el">Song <select class="eb" id="edSongSel"></select></label>
+   <label class="el">Name <input class="eb name" id="edName" maxlength="60" autocomplete="off"></label>
+   <button type="button" class="eb" id="edNew">New song</button>
+   <button type="button" class="eb" id="edCopySong">Duplicate song</button>
+   <button type="button" class="eb" id="edDelSong">Delete song</button>
+   <button type="button" class="eb" id="edExport">Save to file</button>
+   <button type="button" class="eb" id="edImport">Open file</button>
+   <input type="file" id="edFile" accept=".json,.txt,application/json,text/plain" hidden>
+  </div>
+  <p class="note" id="edSaved"></p>
   <div class="etools" id="edTools">
    <div class="eg">
     <button type="button" class="eb acc" data-a="play"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path id="edPlayIcon" d="M7 4v16l13-8z" fill="currentColor"/></svg><span id="edPlayTxt">Play</span></button>
     <button type="button" class="eb" data-a="start">Back to start</button>
     <label class="el">Tempo <input type="range" id="edBpm" min="40" max="180" step="1"> <b id="edBpmV"></b></label>
     <select class="eb" id="edSound" aria-label="Sound"><option value="pla">Printed PLA comb</option><option value="steel">Steel comb</option></select>
-    <select class="eb" id="edSong" aria-label="Start from a song"></select>
    </div>
    <div class="eg">
     <span class="seg2"><button type="button" class="eb" data-tool="draw" title="Click the grid to add notes">Draw</button><button type="button" class="eb" data-tool="select" title="Drag on the grid to select notes">Select</button></span>
@@ -356,7 +370,7 @@ const stockTxt=f=>f.g==null?'stock not tracked':f.g<=0?`out of stock (${f.g} g)`
 const swBtn=(l,f,k)=>`<button type="button" class="${f.g!=null&&f.g<=0?'out':''}" style="background-color:${f.h}" title="${esc(f.f)} · ${stockTxt(f)}" aria-label="${l}: ${esc(f.n)}, ${stockTxt(f)}" aria-pressed="${S.pal[k]===f.h}" data-h="${f.h}"></button>`;
 
 /* ---------- state ---------- */
-let S={v:2,pal:{...PRESETS['Evita pink']},text:{str:'Εβίτα',deco:'hearts',font:'Comfortaa',size:12,method:'engrave'},song:{id:'elise',text:FE,tr:0,fold:false},bpm:84,sound:'pla',swap:false,bed:250,tab:'look'};
+let S={v:2,lib:[],pal:{...PRESETS['Evita pink']},text:{str:'Εβίτα',deco:'hearts',font:'Comfortaa',size:12,method:'engrave'},song:{id:'elise',text:FE,tr:0,fold:false},bpm:84,sound:'pla',swap:false,bed:250,tab:'look'};
 let plan=null,T=0,playing=false,starN=new Float64Array(PINS),flash=new Float64Array(PINS).fill(-9),lastNow=0,tapeDrag=null;
 
 /* ---------- song parsing & splitting (same rules as songstrip.py) ---------- */
@@ -811,7 +825,7 @@ function renderPlan(){
  $('#textSum').innerHTML=S.text.str.trim()?`<dt>Text</dt><dd>“${esc(S.text.str)}”</dd>${S.text.deco==='hearts'?'<dt>Beside</dt><dd>A heart on each side</dd>':''}<dt>Font</dt><dd>${esc(f[0])}</dd><dt>Size</dt><dd>${S.text.size} mm, about ${textW.toFixed(0)} mm wide</dd><dt>Method</dt><dd>${esc(m[1])}: ${esc(m[2])}</dd>`:'<dt>Text</dt><dd>None</dd>';
  $('#textMsgs').innerHTML=textMsgs();
  if(V)V.sync();
- const songName=(SONGS.find(s=>s.id===S.song.id)||{name:'My song'}).name;
+ const songName=songTitle();
  const spec=[`MUSIC BOX SPEC`,`Printer bed: ${S.bed===250?'P2S (256 mm)':'A1 mini (180 mm)'}`,``,`COLOURS`,
   ...PARTS.map(([k,l])=>`${l}: ${filFull(P[k])} (${P[k]})`),
   ``,`FILAMENT USE (estimate, 10% margin)`,...need.map(u=>`${filFull(u.h)}: about ${Math.ceil(u.g)} g`),
@@ -823,12 +837,10 @@ function renderPlan(){
 $('#copy').onclick=async()=>{const t=$('#spec').textContent;try{await navigator.clipboard.writeText(t);$('#copy').textContent='Copied'}catch(e){const r=document.createRange();r.selectNodeContents($('#spec'));const sel=getSelection();sel.removeAllRanges();sel.addRange(r);$('#copy').textContent='Selected, press copy'}setTimeout(()=>$('#copy').textContent='Copy spec',2000)};
 
 /* song controls */
-$('#songSel').innerHTML=SONGS.map(s=>`<option value="${s.id}">${esc(s.name)}</option>`).join('')+'<option value="custom">My song</option>';
-$('#songSel').onchange=e=>{const s=SONGS.find(x=>x.id===e.target.value);S.song.id=e.target.value;if(s){S.song.text=s.text;$('#songTxt').value=s.text;S.bpm=s.bpm;$('#bpm').value=s.bpm;$('#bpmv').textContent=s.bpm}rebuild(false)};
-let tmr=0;$('#songTxt').oninput=e=>{S.song.text=e.target.value;if(S.song.id!=='custom'){S.song.id='custom';$('#songSel').value='custom'}clearTimeout(tmr);tmr=setTimeout(()=>rebuild(true),250)};
-$('#tr').oninput=e=>{S.song.tr=Math.max(-24,Math.min(24,parseInt(e.target.value)||0));rebuild(true)};
-$('#fold').onchange=e=>{S.song.fold=e.target.checked;rebuild(true)};
-$('#bpm').oninput=e=>{S.bpm=+e.target.value;$('#bpmv').textContent=S.bpm;rebuild(true)};
+let tmr=0;$('#songTxt').oninput=e=>{S.song.text=e.target.value;touchSong();clearTimeout(tmr);tmr=setTimeout(()=>rebuild(true),250)};
+$('#tr').oninput=e=>{S.song.tr=Math.max(-24,Math.min(24,parseInt(e.target.value)||0));touchSong();rebuild(true)};
+$('#fold').onchange=e=>{S.song.fold=e.target.checked;touchSong();rebuild(true)};
+$('#bpm').oninput=e=>{S.bpm=+e.target.value;$('#bpmv').textContent=S.bpm;const l=libGet(S.song.id);if(l)l.bpm=S.bpm;rebuild(true)};
 $('#sound').onchange=e=>{S.sound=e.target.value;save()};
 $('#swap').onchange=e=>{S.swap=e.target.checked;rebuild(true)};
 $('#bed').onchange=e=>{S.bed=+e.target.value;rebuild(false)};
@@ -894,8 +906,8 @@ function edImport(text,tr,fold){
  });
  if(s>b0)bars.push(s-b0);
  let bar=16,pickup=0;
- if(bars.length>1){const use=bars.length>2?bars.slice(1,-1):bars.slice(1),cnt={};for(const b of use)cnt[b]=(cnt[b]||0)+1;
-  bar=Math.max(2,Math.min(64,+Object.entries(cnt).sort((a,b)=>b[1]-a[1]||b[0]-a[0])[0][0]));if(bars[0]<bar)pickup=bars[0]}
+ if(bars.length>1){let b;if(bars.length>2){const cnt={};for(const x of bars.slice(1,-1))cnt[x]=(cnt[x]||0)+1;b=+Object.entries(cnt).sort((a,c)=>c[1]-a[1]||c[0]-a[0])[0][0]}else b=Math.max(...bars);
+  bar=Math.max(2,Math.min(64,b));if(bars[0]<bar)pickup=bars[0]}
  return {notes,msgs,bar,pickup};
 }
 function edLoad(){
@@ -903,15 +915,15 @@ function edLoad(){
  if(r&&r.text===S.song.text&&!S.song.tr&&!S.song.fold){ED.notes=r.notes.map(n=>({p:n.p,s:n.s,l:n.l,id:nid()}));ED.bar=r.bar;ED.pickup=r.pickup;ED.msgs=[]}
  else{const im=edImport(S.song.text,S.song.tr,S.song.fold);ED.notes=im.notes;ED.bar=im.bar;ED.pickup=im.pickup;ED.msgs=im.msgs;
   if(S.song.tr||S.song.fold)ED.msgs.unshift('The song is shown after its transpose and octave settings; your first change writes it that way.')}
- ED.sel.clear();ED.undo=[];ED.redo=[];ED.head=0;edUI();edStatus();edDraw();
+ ED.sel.clear();ED.undo=[];ED.redo=[];ED.head=0;edUI();edStatus();songUI();edDraw();
 }
 function dedupe(){const seen=new Set(),keep=[];for(const n of [...ED.notes].sort((a,b)=>ED.sel.has(b.id)-ED.sel.has(a.id))){const k=n.p+':'+n.s;if(seen.has(k))continue;seen.add(k);keep.push(n)}
  if(keep.length!==ED.notes.length){const ids=new Set(keep.map(n=>n.id));ED.notes=ED.notes.filter(n=>ids.has(n.id))}}
 function edCommit(){
  dedupe();const text=edExport();
  S.roll={notes:ED.notes.map(({p,s,l})=>({p,s,l})),bar:ED.bar,pickup:ED.pickup,text};
- S.song.text=text;S.song.id='custom';S.song.tr=0;S.song.fold=false;
- $('#songSel').value='custom';$('#songTxt').value=text;$('#tr').value=0;$('#fold').checked=false;
+ S.song.text=text;S.song.tr=0;S.song.fold=false;touchSong();
+ $('#songTxt').value=text;$('#tr').value=0;$('#fold').checked=false;
  ED.msgs=[];rebuild(true);
  if(ED.play){ED.q=[...ED.notes].filter(n=>n.s>=ED.pos).sort((a,b)=>a.s-b.s);ED.qi=0;ED.end=Math.max(edEnd(),ED.head)+2}
  edUI();edStatus();edDraw();
@@ -1105,14 +1117,85 @@ $('#edBar').onchange=e=>change(()=>{ED.bar=+e.target.value;if(ED.pickup>=ED.bar)
 $('#edPick').onchange=e=>change(()=>{ED.pickup=Math.max(0,Math.min(ED.bar-1,parseInt(e.target.value)||0))});
 $('#edBpm').oninput=e=>{const b=$('#bpm');b.value=e.target.value;b.dispatchEvent(new Event('input'));$('#edBpmV').textContent=S.bpm;edStatus();if(ED.play)edPlay(true)};
 $('#edSound').onchange=e=>{const s=$('#sound');s.value=e.target.value;s.dispatchEvent(new Event('change'))};
-$('#edSong').innerHTML='<option value="">Start from…</option>'+SONGS.map(s=>`<option value="${s.id}">${esc(s.name)}</option>`).join('')+'<option value="empty">An empty grid</option>';
-$('#edSong').onchange=e=>{const v=e.target.value;e.target.value='';if(!v)return;const prev=edState();edPlay(false);
- if(v==='empty'){ED.undo.push(prev);ED.redo=[];ED.notes=[];ED.sel.clear();ED.head=0;ED.bar=16;ED.pickup=0;edCommit();return}
- const ss=$('#songSel');ss.value=v;ss.dispatchEvent(new Event('change'));edLoad();ED.undo=[prev];edUI()};
 $('#edClaude').onclick=()=>copyForClaude();
 async function copyForClaude(){const t=$('#spec').textContent,b=$('#edClaude');
  try{await navigator.clipboard.writeText(t);toast('Copied: paste it in the chat with Claude and say OK')}
  catch(e){const r=document.createRange();r.selectNodeContents($('#spec'));const s=getSelection();s.removeAllRanges();s.addRange(r);$('#spec').scrollIntoView({block:'center'});toast('Selected in the spec below: press copy')}}
+
+/* ---------- song library: every song you change is kept in this browser ---------- */
+const uid=()=>'u'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const libGet=id=>(S.lib||[]).find(x=>x.id===id);
+const isExample=id=>SONGS.some(s=>s.id===id);
+function songTitle(){const l=libGet(S.song.id);if(l)return l.name;const s=SONGS.find(x=>x.id===S.song.id);return s?s.name:'My song'}
+function uniqueName(n){const names=new Set(S.lib.map(x=>x.name));if(!names.has(n))return n;let i=2;while(names.has(`${n} ${i}`))i++;return `${n} ${i}`}
+const rollFor=()=>S.roll&&S.roll.text===S.song.text?S.roll:null;
+function fillSongSel(){
+ const mine=[...S.lib].sort((a,b)=>b.at-a.at).map(l=>`<option value="${l.id}">${esc(l.name)}</option>`).join('');
+ const ex=SONGS.map(s=>`<option value="${s.id}">${esc(s.name)}</option>`).join('');
+ const html=(mine?`<optgroup label="My songs">${mine}</optgroup>`:'')+`<optgroup label="Examples">${ex}</optgroup>`;
+ for(const id of ['#songSel','#edSongSel']){const el=$(id);el.innerHTML=html;el.value=S.song.id}
+}
+function songUI(){
+ const l=libGet(S.song.id),nm=$('#edName');if(document.activeElement!==nm)nm.value=songTitle();
+ $('#edDelSong').disabled=!l;
+ const t=l?new Date(l.at):null;
+ $('#edSaved').textContent=l?`Saved in this browser at ${t.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}`:'Example song: your first change saves it as a song of your own.';
+}
+function touchSong(){
+ let l=libGet(S.song.id),made=false;
+ if(!l){const base=songTitle();l={id:uid(),name:uniqueName(isExample(S.song.id)?`${base} (my version)`:base)};S.lib.push(l);S.song.id=l.id;made=true}
+ Object.assign(l,{text:S.song.text,tr:S.song.tr,fold:S.song.fold,roll:rollFor(),bpm:S.bpm,at:Date.now()});
+ if(made){fillSongSel();toast(`Saved as a new song: ${l.name}`)}
+ songUI();save();
+}
+function openSong(id){
+ const l=libGet(id),s=SONGS.find(x=>x.id===id);if(!l&&!s)return;
+ if(ED.play)edPlay(false);if(playing)setPlay(false);
+ if(l){S.song={id,text:l.text,tr:l.tr||0,fold:!!l.fold};S.roll=l.roll||null;S.bpm=l.bpm||S.bpm}
+ else{S.song={id,text:s.text,tr:0,fold:false};S.roll=null;S.bpm=s.bpm}
+ $('#songTxt').value=S.song.text;$('#tr').value=S.song.tr;$('#fold').checked=S.song.fold;$('#bpm').value=S.bpm;$('#bpmv').textContent=S.bpm;
+ fillSongSel();rebuild(false);if(mode.cur==='write')edLoad();songUI();
+}
+function newSong(from){
+ const empty='# Written in the note editor\n';
+ const l=from?{...from,id:uid(),name:uniqueName(from.name+' copy'),at:Date.now()}
+  :{id:uid(),name:uniqueName('New song'),text:empty,tr:0,fold:false,roll:{notes:[],bar:16,pickup:0,text:empty},bpm:100,at:Date.now()};
+ S.lib.push(l);save();openSong(l.id);toast(from?`Copied as ${l.name}`:`Started ${l.name}`);
+ if(!from)setTimeout(()=>{const n=$('#edName');n.focus();n.select()},50);
+}
+$('#songSel').onchange=e=>openSong(e.target.value);
+$('#edSongSel').onchange=e=>openSong(e.target.value);
+$('#edNew').onclick=()=>newSong(null);
+$('#edCopySong').onclick=()=>newSong({name:songTitle(),text:S.song.text,tr:S.song.tr,fold:S.song.fold,roll:rollFor(),bpm:S.bpm});
+let delArm=0;
+$('#edDelSong').onclick=e=>{
+ const l=libGet(S.song.id);if(!l)return;const b=e.currentTarget;
+ if(!delArm){b.textContent=`Delete “${l.name}”?`;b.classList.add('warn');delArm=setTimeout(()=>{delArm=0;b.textContent='Delete song';b.classList.remove('warn')},4000);return}
+ clearTimeout(delArm);delArm=0;b.textContent='Delete song';b.classList.remove('warn');
+ S.lib=S.lib.filter(x=>x!==l);const next=[...S.lib].sort((a,b)=>b.at-a.at)[0];openSong(next?next.id:'elise');toast(`Deleted ${l.name}`);
+};
+$('#edName').oninput=e=>{const v=e.target.value.trim();if(!v)return;if(!libGet(S.song.id))touchSong();const l=libGet(S.song.id);l.name=v.slice(0,60);l.at=Date.now();fillSongSel();songUI();save()};
+$('#edName').onblur=()=>songUI();
+$('#edExport').onclick=()=>{
+ const name=songTitle(),data={type:'music-box-song',version:1,name,bpm:S.bpm,text:S.song.text,tr:S.song.tr,fold:S.song.fold,roll:rollFor()};
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,1)],{type:'application/json'}));
+ a.download=(name.replace(/[^\p{L}\p{N} _-]+/gu,'').trim()||'song')+'.musicbox.json';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),10000);
+ toast(`Saved ${a.download}`);
+};
+$('#edImport').onclick=()=>$('#edFile').click();
+$('#edFile').onchange=async e=>{
+ const f=e.target.files[0];e.target.value='';if(!f)return;
+ if(f.size>2e6){toast('That file is too big to be a song');return}
+ const raw=await f.text();let d=null;
+ let isJson=false;try{const j=JSON.parse(raw);isJson=true;if(j&&typeof j.text==='string')d=j}catch(err){}
+ if(isJson&&!d){toast('That file is not a music box song');return}
+ if(!d)d={text:raw,name:f.name.replace(/\.(musicbox\.json|json|txt)$/i,'')};
+ const okRoll=r=>r&&Array.isArray(r.notes)&&r.notes.every(n=>[n.p,n.s,n.l].every(Number.isInteger)&&n.p>=0&&n.p<PINS&&n.s>=0&&n.l>=1)&&Number.isInteger(r.bar)&&Number.isInteger(r.pickup)&&r.text===d.text;
+ const bpm=Number.isFinite(+d.bpm)?Math.max(40,Math.min(180,Math.round(+d.bpm))):S.bpm;
+ const l={id:uid(),name:uniqueName(String(d.name||'Imported song').slice(0,60)),text:d.text,tr:Number.isInteger(d.tr)?Math.max(-24,Math.min(24,d.tr)):0,fold:!!d.fold,
+  roll:okRoll(d.roll)?{notes:d.roll.notes.map(({p,s,l})=>({p,s,l})),bar:d.roll.bar,pickup:d.roll.pickup,text:d.text}:null,bpm,at:Date.now()};
+ S.lib.push(l);save();openSong(l.id);toast(`Opened ${l.name}`);
+};
 
 /* modes */
 function setMode(m,push=true){
@@ -1136,7 +1219,10 @@ function start(data){
   if(st.v!==2){st={...st,v:2,pal:{...S.pal}};if(st.text.str==='Music box'&&st.text.font==='Rubik')st.text={...st.text,str:S.text.str,font:S.text.font}}
   S={...S,...st,pal:{...S.pal,...st.pal},text:{...S.text,...st.text},song:{...S.song,...st.song}};
  }
- $('#txt').value=S.text.str;$('#size').value=S.text.size;$('#songSel').value=S.song.id;$('#songTxt').value=S.song.text;
+ if(!Array.isArray(S.lib))S.lib=[];
+ if(!libGet(S.song.id)&&!isExample(S.song.id)){const l={id:uid(),name:uniqueName('My song'),text:S.song.text,tr:S.song.tr||0,fold:!!S.song.fold,roll:rollFor(),bpm:S.bpm,at:Date.now()};S.lib.push(l);S.song.id=l.id}
+ fillSongSel();
+ $('#txt').value=S.text.str;$('#size').value=S.text.size;$('#songTxt').value=S.song.text;
  $('#tr').value=S.song.tr;$('#fold').checked=S.song.fold;$('#bpm').value=S.bpm;$('#bpmv').textContent=S.bpm;$('#sound').value=S.sound;$('#swap').checked=S.swap;$('#bed').value=String(S.bed);
  renderParts();renderText();loadFont();tab(S.tab||'look');rebuild(false);
  setMode(location.hash==='#write'||S.mode==='write'?'write':'box',false);
