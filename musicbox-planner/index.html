@@ -51,7 +51,7 @@ svg.i{width:20px;height:20px;fill:currentColor}
 .tabs{display:flex;gap:6px;background:light-dark(#e6e9e5,#202a25);padding:5px;border-radius:14px;margin-bottom:14px}
 .tabs button{flex:1;min-height:44px;border:0;border-radius:10px;background:none;color:var(--pInk);cursor:pointer;font-weight:500}
 .tabs button[aria-selected=true]{background:var(--field);box-shadow:0 1px 3px rgba(0,0,0,.15)}
-.view[hidden]{display:none}
+.view[hidden],#swapRow[hidden]{display:none}
 .presets{display:flex;flex-wrap:wrap;gap:8px}
 .presets button,.pbtn{min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--field);color:var(--pInk);padding:0 14px;cursor:pointer;display:inline-flex;align-items:center;gap:8px}
 .presets i{display:inline-flex}
@@ -156,7 +156,7 @@ kbd{font:12px/1 ui-monospace,Menlo,monospace;border:1px solid var(--line);border
      <option value="pla">Printed PLA comb</option>
      <option value="steel">Steel comb</option>
     </select>
-    <label for="swap"><input id="swap" type="checkbox"> Pause for strip changes</label>
+    <label for="swap" id="swapRow"><input id="swap" type="checkbox"> Pause for strip changes</label>
    </div>
    <div id="status" role="status"></div>
   </div>
@@ -273,6 +273,8 @@ kbd{font:12px/1 ui-monospace,Menlo,monospace;border:1px solid var(--line);border
     <h3>Strips</h3>
     <div class="row" style="justify-content:space-between"><div><div class="big" id="nStrips"></div><span class="note" id="stripSum"></span></div>
      <label class="field" style="margin:0"><span>Printer bed</span><select id="bed"><option value="250">P2S, P1S, X1 (256 mm)</option><option value="175">A1 mini (180 mm)</option></select></label></div>
+    <label class="field"><span>Strip ends</span><select id="join"><option value="1">Jigsaw joints, one long strip</option><option value="0">Separate, blank start and end</option></select></label>
+    <p class="note" id="joinNote"></p>
     <div class="strips" id="strips"></div>
    </div>
    <div>
@@ -404,39 +406,65 @@ function parse(text,tr,fold){
  return {bars,msgs};
 }
 const RPS=()=>S.song.dense?1:2;   // pin rows per sixteenth
+// strip layout: the same rules as songstrip.py (layout, build_pieces), so lengths match the printed files
+const ROWMM=PI/2,TAB_ROWS=6;
+const oddUp=r=>r%2?r:r+1;
+const toothLine=(g,rs)=>rs===2?g-1:(g%2?g:g-1);
+const pinLine=(g,rs)=>g-rs/2;
 function makePlan(){
  const {bars,msgs}=parse(S.song.text,S.song.tr,S.song.fold);
- const rs=RPS(),maxTeeth=Math.floor(S.bed/PI),capRows=maxTeeth*2-(LEAD+TAIL)*2,cap=Math.floor((capRows-1)/rs)+1;
- const strips=[],man=[];let cur=[],curCut=false;
- const push=()=>{if(cur.length){strips.push(cur.flat());man.push(curCut);cur=[];curCut=false}};
+ const rs=RPS(),join=S.join!==false,max=S.bed,g=s=>2*LEAD+s*rs;
+ const fits=(start,n,first)=>{
+  if(!join)return (LEAD+Math.ceil(((n-1)*rs+1)/2)+TAIL)*PI<=max;
+  const left=first?-1:toothLine(g(start),rs),right=toothLine(g(start+n),rs);
+  return (right-left)*ROWMM+TAB_ROWS*ROWMM<=max};
+ const groups=[],man=[];let cur=[],start=0,curCut=false;
+ const len=()=>cur.reduce((a,b)=>a+b.length,0);
+ const close=()=>{if(cur.length){const n=len();groups.push([start,n]);man.push(curCut);start+=n;cur=[];curCut=false}};
  for(let b of bars){
-  if(b.cut&&strips.length+cur.length){push();curCut=true}
-  while(b.length>cap){msgs.push(['',`A bar of ${b.length} steps is longer than one strip, so it is split inside the bar`]);push();strips.push(b.slice(0,cap));man.push(curCut);curCut=false;b=b.slice(cap)}
-  if(cur.flat().length+b.length>cap)push();
+  if(b.cut&&(groups.length||cur.length)){close();curCut=true}
+  if(cur.length&&!fits(start,len()+b.length,!groups.length))close();
+  while(!cur.length&&b.length>1&&!fits(start,b.length,!groups.length)){
+   let n=b.length-1;while(n>1&&!fits(start,n,!groups.length))n--;
+   msgs.push(['',`A bar of ${b.length} steps is longer than one strip, so it is split inside the bar`]);
+   cur=[b.slice(0,n)];close();b=b.slice(n)}
   cur.push(b);
  }
- push();
+ close();
+ const all=bars.flat();
  // one row per step: the strip model leaves out a pin when the row before has the same note
- const clash=new Set();let acc=0;
- if(rs===1)strips.forEach((steps,k)=>{const orig=steps;strips[k]=steps.map((cols,j)=>j&&orig[j-1].length?cols.filter(c=>{const hit=orig[j-1].includes(c);if(hit)clash.add((acc+j)+':'+c);return !hit}):cols);acc+=steps.length});
+ // (across the joints too when the pieces are joined, since the rows run on)
+ const clash=new Set();
+ const strips=groups.map(([st,n])=>all.slice(st,st+n));
+ if(rs===1){let prev=null;groups.forEach(([st0,n],k)=>{if(!join)prev=null;
+  strips[k]=strips[k].map((cols,j)=>{const keep=prev?cols.filter(c=>{const hit=prev.includes(c);if(hit)clash.add((st0+j)+':'+c);return !hit}):cols;prev=cols;return keep})})}
  if(clash.size)msgs.push(['err',`${clash.size} note${clash.size>1?'s':''} repeat${clash.size>1?'':'s'} the same note a sixteenth earlier; a dense strip leaves ${clash.size>1?'them':'it'} out. Leave a sixteenth between them or use the normal strip.`]);
- let row=0;const out=strips.map((steps,k)=>{
-  const full=steps.length;
+ let row=0;const last=groups.length-1;
+ const out=groups.map(([st0,n],k)=>{
+  const full=n;let steps=strips[k];
   while(steps.length>1&&!steps[steps.length-1].length)steps=steps.slice(0,-1);
-  const music=(steps.length-1)*rs+1,teeth=LEAD+Math.ceil(music/2)+TAIL;
-  const st={k,steps,full,teeth,mm:teeth*PI,cut:!!man[k],rowStart:row,pins:steps.reduce((a,s)=>a+s.length,0)};row+=teeth*2+14;return st});
+  const gg=join?g:(s=>2*LEAD+(s-st0)*rs),first=!join||k===0,final=!join||k===last;
+  const left_t=first?-1:toothLine(gg(st0),rs),left_p=first?-1:pinLine(gg(st0),rs);
+  const right_t=final?oddUp(gg(st0+steps.length-1)+2*TAIL):toothLine(gg(st0+n),rs);
+  const right_p=final?right_t:pinLine(gg(st0+n),rs);
+  const teeth=(right_t-left_t)/2,mm=((final?right_t:right_p+TAB_ROWS)-Math.min(left_t,left_p))*ROWMM;
+  const rowStart=join?left_t+1:row,off=gg(st0)-(join?left_t+1:0);
+  if(!join)row+=teeth*2+14;
+  return {k,start:st0,steps,full,teeth,mm,off,tab:!final,socket:!first,cut:!!man[k],rowStart,pins:steps.reduce((a,s)=>a+s.length,0)}});
  const nCut=out.filter(st=>st.cut).length,nAuto=out.length-1-nCut;
  if(nCut&&nAuto>0)msgs.push(['',`${nAuto} more strip break${nAuto>1?'s were':' was'} added where the music between your cuts no longer fits one strip (dashed in the note editor).`]);
  const nSteps=bars.reduce((a,b)=>a+b.length,0);
- return {strips:out,msgs,nSteps,cap,bars:bars.length,clash,rs};
+ // the most sixteenths a middle piece can hold, for the hints
+ let cap=1;while(fits(join?1:0,cap+1,!join))cap++;
+ return {strips:out,msgs,nSteps,cap,bars:bars.length,clash,rs,join};
 }
 function timeline(){
  const rps=plan.rs/(60/S.bpm/4);let t=0;plan.events=[];plan.segs=[];
  plan.strips.forEach((st,i)=>{
-  const from=S.swap?0:LEAD*2,to=S.swap?st.teeth*2:LEAD*2+st.full*plan.rs;
+  const mid=plan.join&&i>0,from=S.swap&&!mid?0:st.off,to=S.swap&&i===plan.strips.length-1||S.swap&&!plan.join?st.teeth*2:st.off+st.full*plan.rs;
   const seg={k:i,t0:t,from:st.rowStart+from,to:st.rowStart+to};seg.t1=t+(to-from)/rps;plan.segs.push(seg);
-  st.steps.forEach((cols,j)=>{if(cols.length){const r=st.rowStart+LEAD*2+j*plan.rs;plan.events.push({t:t+(r-seg.from)/rps,cols,k:i})}});
-  t=seg.t1+(S.swap&&i<plan.strips.length-1?1.2:0);
+  st.steps.forEach((cols,j)=>{if(cols.length){const r=st.rowStart+st.off+j*plan.rs;plan.events.push({t:t+(r-seg.from)/rps,cols,k:i})}});
+  t=seg.t1+(S.swap&&!plan.join&&i<plan.strips.length-1?1.2:0);
  });
  plan.dur=t;plan.rps=rps;
 }
@@ -573,7 +601,7 @@ function drawTape(){
   for(let t=0;t<st.teeth;t++){const x=x0+(t*2+.5)*rp;c.fillRect(x-rp*.45,top,rp*.9,3*s);c.fillRect(x-rp*.45,top+79*s,rp*.9,3*s)}
   c.font='500 13px Rubik, sans-serif';c.textAlign='center';c.textBaseline='middle';c.fillStyle=shade(P.strip,lum(P.strip)>.5?-.5:.5);
   c.fillText(`${st.k+1}/${plan.strips.length}`,x0+LEAD*rp,mid);
-  st.steps.forEach((cols,j)=>{const x=x0+(LEAD*2+j*plan.rs)*rp;if(x<-5||x>W+5)return;
+  st.steps.forEach((cols,j)=>{const x=x0+(st.off+j*plan.rs)*rp;if(x<-5||x>W+5)return;
    for(const q of cols){const y=mid-(q-12)*3*s;
     c.fillStyle='rgba(0,0,0,.35)';c.fillRect(x-.75*s+1,y-s+1.2,1.5*s,2*s);
     c.fillStyle=shade(P.strip,lum(P.strip)>.4?-.38:.3);c.fillRect(x-.75*s,y-s,1.5*s,2*s)}});
@@ -671,7 +699,7 @@ const V=(()=>{
    for(let t=0;t<st.teeth;t++)for(const x of [-39.5,39.5]){mx.makeTranslation(x,52.7,z0+t*2*RM);rk.setMatrixAt(n++,mx)}
    rk.castShadow=rk.receiveShadow=true;stripGrp.add(rk);
    if(st.pins){const pm=new THREE.InstancedMesh(pinG,stripMat,st.pins);let i=0;
-    st.steps.forEach((cols,s)=>{for(const q of cols){mx.makeTranslation((q-12)*3,52,z0+(LEAD*2+s*plan.rs)*RM);pm.setMatrixAt(i++,mx)}});
+    st.steps.forEach((cols,s)=>{for(const q of cols){mx.makeTranslation((q-12)*3,52,z0+(st.off+s*plan.rs)*RM);pm.setMatrixAt(i++,mx)}});
     pm.castShadow=pm.receiveShadow=true;stripGrp.add(pm)}
   }
  }
@@ -742,7 +770,7 @@ function frame(now){
 function status(){
  if(!plan||!plan.strips.length){$('#status').textContent='No notes yet.';return}
  const p=posAt(T),st=plan.strips.find(s=>p<s.rowStart+s.teeth*2+1)||plan.strips[plan.strips.length-1];
- const step=Math.max(0,Math.min(st.steps.length,Math.round((p-st.rowStart-LEAD*2)/plan.rs)));
+ const step=Math.max(0,Math.min(st.steps.length,Math.round((p-st.rowStart-st.off)/plan.rs)));
  $('#status').textContent=`Strip ${st.k+1} of ${plan.strips.length} · step ${step} of ${st.steps.length} · ${fmt(T)} of ${fmt(plan.dur)}`;
 }
 const fmt=t=>`${Math.floor(t/60)}:${String(Math.floor(t%60)).padStart(2,'0')}`;
@@ -827,11 +855,13 @@ function renderPlan(){
  const P=S.pal;measure();
  $('#nStrips').textContent=`${plan.strips.length} strip${plan.strips.length===1?'':'s'}`;
  const tot=plan.strips.reduce((a,s)=>a+s.mm,0);
+ $('#swapRow').hidden=plan.join&&plan.strips.length>1;
+ $('#joinNote').textContent=plan.join?(plan.strips.length>1?'Each strip has a tab at its back end that locks into the next one, so they feed as one long strip. An arrow and the strip number are engraved near the front of each.':'An arrow is engraved near the front, pointing the way the strip goes in.'):'An arrow and the strip number are engraved in the blank start of each strip.';
  $('#stripSum').textContent=plan.strips.length?`${(tot/10).toFixed(1)} cm of strip in all, up to ${plan.cap} sixteenths per strip`:'';
  $('#strips').innerHTML=plan.strips.map(st=>`<div class="strip"><div class="t"><b>Strip ${st.k+1}</b><span>${st.steps.length} steps · ${st.pins} pins · ${st.mm.toFixed(0)} × 82 mm</span></div><canvas data-s="${st.k}" aria-label="Pin map of strip ${st.k+1}"></canvas><div class="fit" title="Length against the bed"><i style="width:${Math.min(100,st.mm/(S.bed+6)*100)}%"></i></div></div>`).join('');
  document.querySelectorAll('#strips canvas').forEach(cv=>{const st=plan.strips[+cv.dataset.s],[W,H]=fit(cv),c=cv.getContext('2d');c.setTransform(dpr,0,0,dpr,0,0);
   const sx=W/(st.teeth*2),sy=H/27;c.fillStyle=P.strip;c.fillRect(0,0,W,H);c.strokeStyle='rgba(0,0,0,.2)';c.strokeRect(.5,.5,W-1,H-1);
-  c.fillStyle=shade(P.strip,lum(P.strip)>.4?-.55:.45);st.steps.forEach((cols,j)=>{for(const q of cols)c.fillRect((LEAD*2+j*plan.rs)*sx,H-(q+1.5)*sy,Math.max(1.5,sx*1.2),Math.max(1.5,sy*.9))})});
+  c.fillStyle=shade(P.strip,lum(P.strip)>.4?-.55:.45);st.steps.forEach((cols,j)=>{for(const q of cols)c.fillRect((st.off+j*plan.rs)*sx,H-(q+1.5)*sy,Math.max(1.5,sx*1.2),Math.max(1.5,sy*.9))})});
  const need=filNeed(tot);
  $('#filaments').innerHTML=need.map(u=>{const f=filOf(u.h),short=f&&f.g!=null&&u.g>f.g;return `<dt><span class="chip" style="background:${u.h}"></span>${esc(filName(u.h))}</dt><dd>${esc(u.parts.join(', '))}<br><span class="${short?'bad':'note'}">about ${Math.ceil(u.g)} g · ${f?stockTxt(f):'not one of your filaments'}${short?', not enough':''}</span></dd>`}).join('')+`<dt>Colours</dt><dd>${need.length}, about ${Math.ceil(need.reduce((a,u)=>a+u.g,0))} g in all</dd>`;
  $('#colMsgs').innerHTML=colMsgs(need);
@@ -845,6 +875,7 @@ function renderPlan(){
   ``,`FILAMENT USE (estimate, 10% margin)`,...need.map(u=>`${filFull(u.h)}: about ${Math.ceil(u.g)} g`),
   ``,`TEXT ON BASE`,S.text.str.trim()?`"${S.text.str}"${S.text.deco==='hearts'?` with a heart on each side (${(S.text.size*.8).toFixed(1)} mm tall, ${(S.text.size*.35).toFixed(1)} mm from the text)`:''}, ${f[0]}, ${S.text.size} mm, ${m[1].toLowerCase()}${S.text.method==='inlay'?` in ${filFull(P.ink)} (${P.ink})`:''}, about ${textW.toFixed(0)} mm wide`:'none',
   ``,`SONG: ${songName}${S.song.tr?`, transposed ${S.song.tr>0?'+':''}${S.song.tr}`:''}${S.song.fold?', out-of-range notes moved by octaves':''}`,
+  `Strip ends: ${plan.join?'jigsaw joints, the music runs on from strip to strip':'separate strips with blank ends'}; feed arrow and strip number engraved near the front of each`,
   `Strip: ${S.song.dense?'dense, one pin row (1.57 mm) per sixteenth; turn the crank half as fast for the same tempo':'normal, two pin rows (3.14 mm) per sixteenth'}`,
   `${plan.strips.length} strip(s): ${plan.strips.map(s=>s.mm.toFixed(0)+' mm').join(', ')}`,``,S.song.text.trim()].join('\n');
  $('#spec').textContent=spec;
@@ -862,6 +893,7 @@ $('#edDense').onchange=e=>{setDense(e.target.value==='1');EE.roll.focus()};
 $('#bpm').oninput=e=>{S.bpm=+e.target.value;$('#bpmv').textContent=S.bpm;const l=libGet(S.song.id);if(l){l.bpm=S.bpm;l.at=Date.now();queuePush(l.id)}rebuild(true)};
 $('#sound').onchange=e=>{S.sound=e.target.value;save()};
 $('#swap').onchange=e=>{S.swap=e.target.checked;rebuild(true)};
+$('#join').onchange=e=>{S.join=e.target.value==='1';rebuild(true);if(mode.cur==='write'){edUI();edDraw()}};
 $('#bed').onchange=e=>{S.bed=+e.target.value;rebuild(false)};
 $('#play').onclick=()=>setPlay(!playing);
 $('#rew').onclick=()=>{seek(0);status()};
@@ -1348,7 +1380,7 @@ function start(data){
  if(!S.libDel||typeof S.libDel!=='object')S.libDel={};
  fillSongSel();
  $('#txt').value=S.text.str;$('#size').value=S.text.size;$('#songTxt').value=S.song.text;
- $('#tr').value=S.song.tr;$('#fold').checked=S.song.fold;denseUI();$('#bpm').value=S.bpm;$('#bpmv').textContent=S.bpm;$('#sound').value=S.sound;$('#swap').checked=S.swap;$('#bed').value=String(S.bed);
+ $('#tr').value=S.song.tr;$('#fold').checked=S.song.fold;denseUI();$('#bpm').value=S.bpm;$('#bpmv').textContent=S.bpm;$('#sound').value=S.sound;$('#swap').checked=S.swap;$('#join').value=S.join===false?'0':'1';$('#bed').value=String(S.bed);
  renderParts();renderText();loadFont();tab(S.tab||'look');rebuild(false);
  setMode(location.hash==='#write'||S.mode==='write'?'write':'box',false);
  new ResizeObserver(()=>renderPlan()).observe($('#strips'));
