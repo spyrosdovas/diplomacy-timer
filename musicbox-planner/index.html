@@ -57,7 +57,11 @@ svg.i{width:20px;height:20px;fill:currentColor}
 .presets i{display:inline-flex}
 .presets b{width:14px;height:14px;border-radius:50%;border:1px solid rgba(0,0,0,.2);margin-right:-4px}
 .part{border-top:1px solid var(--line);padding:12px 0}
-.part .hd{display:flex;justify-content:space-between;gap:10px;align-items:baseline;flex-wrap:wrap}
+.part .hd{display:flex;gap:12px;align-items:center}
+.part .tt{flex:1;display:flex;justify-content:space-between;gap:4px 10px;align-items:baseline;flex-wrap:wrap;min-width:0}
+.part .pic{flex:none;width:52px;height:52px;padding:4px;border-radius:12px;border:1px solid var(--line);background:var(--field,#f6f2f4);cursor:pointer;display:grid;place-items:center}
+.part .pic svg{width:42px;height:42px;display:block}
+.part .pic:focus-visible{outline:3px solid var(--accent,#b0306e);outline-offset:2px}
 .part .hd span{color:var(--muted);font-size:14px}
 .sw{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .sw button{width:32px;height:32px;border-radius:50%;border:2px solid rgba(0,0,0,.18);cursor:pointer;padding:0}
@@ -747,7 +751,16 @@ const V=(()=>{
  const RPT=8; // pin rows per crank turn in this model
  function turn(d){if(!plan)return;const t0=T,p=posAt(T)+d/(2*Math.PI)*RPT;seek(timeAt(Math.max(0,p)));
   if(T>t0)for(const ev of plan.events)if(ev.t>t0&&ev.t<=T)for(const q of ev.cols)tone(q);status()}
+ // light a part up for a moment, so the palette's icon can point at it
+ let HL=null;const hiCol=new THREE.Color(),baseCol=new THREE.Color();
+ const matsOf=k=>k==='comb'?[M.comb,...teeth.map(t=>t.m)]:k==='strip'?[stripMat]:[M[k]];
+ function highlight(k){if(HL)for(const m of matsOf(HL.k))m.color.set(S.pal[HL.k]);
+  HL={k,t0:performance.now()};hiCol.set(lum(S.pal[k])>.55?'#1f6fff':'#ffd21f');
+  view(k==='comb'||k==='stars'?'comb':k==='handle'?'crank':'whole')}
  function draw(now){
+  if(HL){const ph=(now-HL.t0)/1800;baseCol.set(S.pal[HL.k]);
+   if(ph>=1){for(const m of matsOf(HL.k))m.color.copy(baseCol);HL=null}
+   else{const a=Math.pow(Math.sin(ph*Math.PI*3),2)*(ph<.8?1:(1-ph)/.2)*.85;for(const m of matsOf(HL.k))m.color.copy(baseCol).lerp(hiCol,a)}}
   const p=plan?posAt(T):0;
   if(stripGrp)stripGrp.position.z=ZC-p*RM;
   drive.rotation.x=-(p*RM)/6.5;crank.rotation.x=-p/RPT*2*Math.PI;
@@ -758,10 +771,15 @@ const V=(()=>{
  }
  const VIEWS={whole:[[118,138,188],[0,42,0]],comb:[[26,104,34],[0,60,-12]],crank:[[150,95,-20],[45,60,-45]]};
  function view(n){const [p,t]=VIEWS[n];cam.position.set(...p);ctl.target.set(...t);ctl.update()}
- return {sync,draw,view};
+ return {sync,draw,view,highlight};
 })();
 if(!V){$('#v3').hidden=true;$('#box').hidden=false;$('#hint3').hidden=true;$('#views3').hidden=true}
 else $('#views3').onclick=e=>{const b=e.target.closest('[data-v]');if(b)V.view(b.dataset.v)};
+// a part's icon lights that part up in the 3D view (and brings the view on screen if it is scrolled away)
+document.addEventListener('click',e=>{const b=e.target.closest('.pic[data-show]');if(!b)return;
+ const v=$('#v3'),r=v&&!v.hidden?v.getBoundingClientRect():null;
+ if(r&&(r.bottom<r.height*.5||r.top>innerHeight-r.height*.5))v.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'center'});
+ if(V)V.highlight(b.dataset.show)});
 
 /* ---------- loop ---------- */
 let nextEv=0;
@@ -800,9 +818,28 @@ function renderSongMsgs(){
  const extra=plan.msgs.length>8?`<li>and ${plan.msgs.length-8} more</li>`:'';
  $('#songMsgs').innerHTML=m+extra||`<li class="ok">${plan.nSteps} steps in ${plan.bars} bars, every note fits the comb.</li>`;
 }
+/* a small drawing of each part, filled with its chosen colour (the outline keeps white parts visible) */
+const ICON=(()=>{
+ const ln='stroke="#3a2e40" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"',f='fill="var(--c)"',sh='fill="rgba(0,0,0,.22)"',hl='fill="rgba(255,255,255,.35)"';
+ const ring=(cx,cy,n,ro,ri,a0=0)=>{let d='';for(let i=0;i<n*2;i++){const a=a0+i*Math.PI/n,r=i%2?ri:ro;d+=(i?'L':'M')+(cx+r*Math.cos(a)).toFixed(2)+' '+(cy+r*Math.sin(a)).toFixed(2)}return d+'Z'};
+ const gear=(cx,cy,n,ro,ri)=>{let d='';for(let i=0;i<n*4;i++){const a=i/(n*4)*2*Math.PI,r=i%4<2?ro:ri;d+=(i?'L':'M')+(cx+r*Math.cos(a)).toFixed(2)+' '+(cy+r*Math.sin(a)).toFixed(2)}return d+'Z'};
+ const hole=(cx,cy,r)=>`M${cx-r} ${cy}a${r} ${r} 0 1 0 ${2*r} 0a${r} ${r} 0 1 0 ${-2*r} 0Z`;
+ let teeth='';for(let i=0;i<7;i++)teeth+=`<rect x="${7.5+i*4.9}" y="15" width="3.2" height="${27-i*1.9}" rx="1" ${f} ${ln}/>`;
+ let pins='';[[10,19],[15,27],[19,22],[24,30],[28,19],[33,25],[37,29],[41,21]].forEach(([x,y])=>pins+=`<rect x="${x-1.2}" y="${y-1.2}" width="2.4" height="2.4" rx=".5" ${sh}/>`);
+ let edge='';for(let x=5;x<=43;x+=3)edge+=`<rect x="${x}" y="11" width="1.6" height="3" ${f} ${ln}/><rect x="${x}" y="34" width="1.6" height="3" ${f} ${ln}/>`;
+ return {
+  base:`<path d="M7 20 15 12H41L33 20Z" ${f} ${ln}/><path d="M11.5 19 17 14H37L31.5 19Z" ${sh}/><path d="M7 20H33V40H7Z" ${f} ${ln}/><path d="M33 20 41 12V32L33 40Z" ${f} ${ln}/><path d="M33 20 41 12V32L33 40Z" ${sh}/>`,
+  frame:`<path d="M5 13H43V35H5ZM11 18V30H37V18Z" fill-rule="evenodd" ${f} ${ln}/><rect x="9" y="21.5" width="30" height="5" rx="2.5" ${f} ${ln}/><rect x="9" y="21.5" width="30" height="2" rx="1" ${hl}/><rect x="36" y="31" width="8" height="10" rx="1.5" ${f} ${ln}/>`,
+  comb:`<rect x="5" y="7" width="38" height="9" rx="1.5" ${f} ${ln}/><circle cx="9.5" cy="11.5" r="1.6" fill="#3a2e40"/><circle cx="38.5" cy="11.5" r="1.6" fill="#3a2e40"/>${teeth}`,
+  stars:`<path d="${ring(24,24,8,19,10.5,-Math.PI/2)}${hole(24,24,3.6)}" fill-rule="evenodd" ${f} ${ln}/>`,
+  gears:`<path d="${gear(19,27,10,13,10.2)}${hole(19,27,3.4)}" fill-rule="evenodd" ${f} ${ln}/><path d="${gear(35,13,7,8.5,6.4)}${hole(35,13,2.4)}" fill-rule="evenodd" ${f} ${ln}/>`,
+  handle:`<circle cx="13" cy="35" r="6.5" ${f} ${ln}/><path d="M10.6 31.8 33.2 11.2 37.2 15.6 14.6 36.2Z" ${f} ${ln}/><circle cx="13" cy="35" r="2.2" fill="#3a2e40"/><rect x="31" y="6" width="9" height="13" rx="4.5" ${f} ${ln}/><rect x="31" y="6" width="9" height="13" rx="4.5" ${hl}/>`,
+  strip:`${edge}<rect x="3" y="14" width="42" height="20" rx="1" ${f} ${ln}/>${pins}<path d="M3 24H45" stroke="rgba(0,0,0,.12)" stroke-width="1" stroke-dasharray="2 2"/>`,
+ }})();
+const pic=(k,l)=>`<button type="button" class="pic" data-show="${k}" style="--c:${S.pal[k]}" aria-label="${l}: show it in the 3D view" title="Show in the 3D view"><svg viewBox="0 0 48 48" aria-hidden="true">${ICON[k]}</svg></button>`;
 function renderParts(){
  $('#presets').innerHTML=Object.entries(PRESETS).map(([n,p])=>`<button type="button" data-p="${n}"><i>${['base','frame','comb'].map(k=>`<b style="background:${p[k]}"></b>`).join('')}</i>&nbsp;${n}</button>`).join('');
- $('#parts').innerHTML=PARTS.map(([k,l,d])=>`<div class="part"><div class="hd"><b>${l}</b><span>${d} · <span id="nm-${k}">${esc(filName(S.pal[k]))}</span></span></div>
+ $('#parts').innerHTML=PARTS.map(([k,l,d])=>`<div class="part"><div class="hd">${pic(k,l)}<div class="tt"><b>${l}</b><span>${d} · <span id="nm-${k}">${esc(filName(S.pal[k]))}</span></span></div></div>
   <div class="sw" data-k="${k}">${FIL.map(f=>swBtn(l,f,k)).join('')}
   <input type="color" value="${S.pal[k]}" aria-label="${l}: custom colour" data-c="${k}"></div></div>`).join('');
  renderInlay();
@@ -813,7 +850,7 @@ function renderInlay(){
  r.hidden=false;
  r.innerHTML=`<div class="hd"><b>Text colour</b><span id="nm-ink">${esc(filName(S.pal.ink))}</span></div><div class="sw" data-k="ink">${FIL.map(f=>swBtn('Text',f,'ink')).join('')}<input type="color" value="${S.pal.ink}" aria-label="Text: custom colour" data-c="ink"></div>`;
 }
-function setCol(k,h){S.pal[k]=h.toLowerCase();document.querySelectorAll(`.sw[data-k="${k}"] button`).forEach(b=>b.setAttribute('aria-pressed',b.dataset.h===S.pal[k]));const n=$('#nm-'+k);if(n)n.textContent=filName(h);const ci=document.querySelector(`input[data-c="${k}"]`);if(ci)ci.value=S.pal[k];renderPlan();save()}
+function setCol(k,h){S.pal[k]=h.toLowerCase();document.querySelectorAll(`.sw[data-k="${k}"] button`).forEach(b=>b.setAttribute('aria-pressed',b.dataset.h===S.pal[k]));const n=$('#nm-'+k);if(n)n.textContent=filName(h);const ic=document.querySelector(`.pic[data-show="${k}"]`);if(ic)ic.style.setProperty('--c',S.pal[k]);const ci=document.querySelector(`input[data-c="${k}"]`);if(ci)ci.value=S.pal[k];renderPlan();save()}
 document.addEventListener('click',e=>{
  const sw=e.target.closest('.sw button');if(sw){setCol(sw.parentElement.dataset.k,sw.dataset.h);return}
  const pr=e.target.closest('[data-p]');if(pr){S.pal={...PRESETS[pr.dataset.p]};renderParts();renderPlan();save();return}
