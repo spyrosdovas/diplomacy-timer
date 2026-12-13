@@ -26,7 +26,7 @@ p{margin:0;max-width:68ch}
 .grid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:28px;align-items:start;margin-top:18px}
 @media(max-width:900px){.grid{grid-template-columns:minmax(0,1fr)}}
 #box{display:block;width:100%;aspect-ratio:130/118;max-height:62vh}
-#box[hidden],#v3[hidden],#views3[hidden]{display:none}
+#box[hidden],#v3[hidden],#views3[hidden],#real3[hidden],#realOff[hidden]{display:none}
 #v3{position:relative}
 #c3{display:block;width:100%;aspect-ratio:4/3;max-height:68vh;border-radius:16px;touch-action:none}
 .hint{color:var(--soft);font-size:15px;margin-top:6px}
@@ -150,6 +150,9 @@ kbd{font:12px/1 ui-monospace,Menlo,monospace;border:1px solid var(--line);border
    <div id="v3"><canvas id="c3" aria-label="3D music box: drag the crank handle to turn it, drag anywhere else to look around, scroll or pinch to zoom"></canvas></div>
    <div class="bar" id="views3" style="margin-top:8px"><button type="button" data-v="whole">Whole box</button><button type="button" data-v="comb">Comb close-up</button><button type="button" data-v="crank">Crank side</button></div>
    <p class="hint" id="hint3">Grab the crank handle and turn it clockwise. Drag anywhere else to look around; scroll or pinch to zoom.</p>
+   <div class="bar" id="real3"><button type="button" id="realBtn">Show my printed parts…</button><button type="button" id="realOff" hidden>Back to the drawing</button></div>
+   <input type="file" id="realFile" accept=".3mf,.stl" multiple hidden>
+   <p class="hint" id="realMsg">The drawing follows the real layout. To see the actual parts, choose the designer's 3MF and your comb STL on this device: they are read here and never uploaded.</p>
    <canvas id="box" hidden aria-label="Top view of the music box in the chosen colours, with your text on the front of the base"></canvas>
    <canvas id="tape" aria-label="The printed strip scrolling past the comb; drag to move along the song"></canvas>
    <div class="bar">
@@ -642,65 +645,85 @@ const V=(()=>{
  const fill=new THREE.DirectionalLight(0xffffff,.25);fill.position.set(200,80,-120);scene.add(fill);
  const desk=new THREE.Mesh(new THREE.PlaneGeometry(3000,3000),new THREE.MeshStandardMaterial({roughness:1}));desk.rotation.x=-Math.PI/2;desk.receiveShadow=true;scene.add(desk);
  const M={};for(const k of ['base','frame','comb','stars','gears','handle','strip'])M[k]=new THREE.MeshStandardMaterial({roughness:.62,metalness:0});
- const clip=[new THREE.Plane(new THREE.Vector3(0,0,-1),19),new THREE.Plane(new THREE.Vector3(0,0,1),110)];
- const stripMat=new THREE.MeshStandardMaterial({roughness:.6,clippingPlanes:clip,clipShadows:true});
  const mesh=(g,m,p,parent=scene)=>{const o=new THREE.Mesh(g,m);if(p)o.position.set(...p);o.castShadow=o.receiveShadow=true;parent.add(o);return o};
  const box=(w,h,d,m,x,y,z,parent)=>mesh(new THREE.BoxGeometry(w,h,d),m,[x,y,z],parent);
  function rrShape(w,d,r){const s=new THREE.Shape(),x=-w/2,y=-d/2;s.moveTo(x+r,y);s.lineTo(x+w-r,y);s.quadraticCurveTo(x+w,y,x+w,y+r);s.lineTo(x+w,y+d-r);s.quadraticCurveTo(x+w,y+d,x+w-r,y+d);s.lineTo(x+r,y+d);s.quadraticCurveTo(x,y+d,x,y+d-r);s.lineTo(x,y+r);s.quadraticCurveTo(x,y,x+r,y);return s}
  function gearGeo(teeth,r,th){const s=new THREE.Shape();for(let i=0;i<teeth*4;i++){const a=i/(teeth*4)*Math.PI*2,q=(i%4<2)?r:r-2.2;i?s.lineTo(Math.cos(a)*q,Math.sin(a)*q):s.moveTo(Math.cos(a)*q,Math.sin(a)*q)}
   const h=new THREE.Path();h.absarc(0,0,r*.3,0,Math.PI*2,true);s.holes.push(h);
   const g=new THREE.ExtrudeGeometry(s,{depth:th,bevelEnabled:false,curveSegments:6});g.translate(0,0,-th/2);g.rotateY(Math.PI/2);return g}
- // base box (resonator): 115 x 100 x 50
+ // Layout measured from the designer's parts (frame, cover, axles, gears, worm, housing, crank) and her photos.
+ // mm; X right, Y up, Z towards the front. The base stands floor-up, its top at Y = 50.
+ // base box (resonator): 115 x 100 x 50, the comb's two holes 95 mm apart
  const bg=new THREE.ExtrudeGeometry(rrShape(113,98,9),{depth:48,bevelEnabled:true,bevelSize:1,bevelThickness:1,bevelSegments:3,curveSegments:10});
- bg.rotateX(-Math.PI/2);bg.translate(0,1,0);mesh(bg,M.base);
+ bg.rotateX(-Math.PI/2);bg.translate(0,1,0);const baseMesh=mesh(bg,M.base);
+ for(const x of [-47.5,47.5]){const h=mesh(new THREE.CylinderGeometry(2.25,2.25,.2,20),new THREE.MeshStandardMaterial({color:0x222222,roughness:1}),[x,50.02,11]);h.castShadow=false}
  // text decal on the front of the top
  const tcv=document.createElement('canvas');tcv.width=1600;tcv.height=416;const tctx=tcv.getContext('2d');
  const ttex=new THREE.CanvasTexture(tcv);ttex.anisotropy=4;
  const tmesh=new THREE.Mesh(new THREE.PlaneGeometry(100,26),new THREE.MeshStandardMaterial({map:ttex,transparent:true,roughness:.6,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2}));
- tmesh.rotation.x=-Math.PI/2;tmesh.position.set(0,50.05,34);tmesh.receiveShadow=true;scene.add(tmesh);
- // strip guide plate, rails, back frame, bridge
- box(84,1,70,M.frame,0,50.5,-14);
- box(8,12,62,M.frame,-45.5,56,-15);box(8,12,62,M.frame,45.5,56,-15);
- box(91,16,11,M.frame,0,58,-40.5);
- // roller (two drums) and sprockets on one shaft
- const drive=new THREE.Group();drive.position.set(0,57.4,-28);scene.add(drive);
- for(const x of [-20.5,20.5]){const d=mesh(new THREE.CylinderGeometry(5,5,36,32),M.frame,[x,0,0],drive);d.rotation.z=Math.PI/2}
- const ax=mesh(new THREE.CylinderGeometry(2,2,96,16),M.frame,[0,0,0],drive);ax.rotation.z=Math.PI/2;
- const spro=new THREE.Group();drive.add(spro);
- for(const x of [-39.5,39.5])mesh(gearGeo(13,7,3),M.gears,[x,0,0],spro);
- // star wheels: one per tooth on a shaft across the strip; a pin turns its wheel one notch and the wheel plucks the tooth
- const ZC=-12,SY=59.3,ROOT=8,teeth=[],stars=[];
+ tmesh.rotation.x=-Math.PI/2;tmesh.position.set(0,50.05,35);tmesh.receiveShadow=true;scene.add(tmesh);
+ const simple=new THREE.Group();scene.add(simple);           // the drawn parts; real parts loaded from the person's own file replace them
+ const part={};const grp=k=>part[k]||(part[k]=(()=>{const g=new THREE.Group();simple.add(g);return g})());
+ // cover with the feed tray: plate 93 x 70 x 3.4, side rails 3.6 high carry the frame (the strip runs between them)
+ box(93,3.4,70,M.frame,0,51.7,-15,grp('cover'));
+ for(const s of [-1,1]){box(5.3,3.6,56,M.frame,s*43.85,55.2,-22,grp('cover'));box(5.3,3.6,4,M.frame,s*43.85,55.2,18,grp('cover'))}
+ // frame: 93 x 40 x 8, solid at the back, open where the star wheels turn, a lip and comb guides at the front
+ box(93,8,23.66,M.frame,0,61,-38.17,grp('frame'));
+ for(const s of [-1,1])box(5.3,8,16.34,M.frame,s*43.85,61,-18.17,grp('frame'));
+ box(93,1,3.66,M.frame,0,57.5,-11.83,grp('frame'));
+ for(let j=0;j<=PINS;j++)box(.6,1,13.26,M.frame,(j-12.5)*3,57.5,-20,grp('frame'));
+ // fixed axle (7 x 4 bar) through the end walls, with the 25 star wheels and a 14 mm gear at each end
+ const ZC=-20,SY=61,teeth=[],stars=[];
+ box(93,4,7,M.frame,0,SY,ZC,grp('axle'));
  function starGeo(){const st=new THREE.Shape(),n=12,step=Math.PI*2/n,P=[[0,4.9],[.33,7],[.5,6.1],[.62,4.9]];
   for(let i=0;i<n;i++)for(const [f,r] of P){const a=(i+f)*step;i||f?st.lineTo(Math.cos(a)*r,Math.sin(a)*r):st.moveTo(Math.cos(a)*r,Math.sin(a)*r)}
   const h=new THREE.Path();h.absarc(0,0,3.55,0,Math.PI*2,true);st.holes.push(h);
   const g=new THREE.ExtrudeGeometry(st,{depth:1.8,bevelEnabled:false,curveSegments:8});g.translate(0,0,-.9);g.rotateY(Math.PI/2);return g}
+ // module-1 gear: z teeth, tip radius (z+2)/2
+ function mGear(z,th,hole){const s=new THREE.Shape(),ro=(z+2)/2,rr=(z-2.5)/2;
+  for(let i=0;i<z*4;i++){const a=i/(z*4)*Math.PI*2,q=(i%4===1||i%4===2)?ro:rr;i?s.lineTo(Math.cos(a)*q,Math.sin(a)*q):s.moveTo(Math.cos(a)*q,Math.sin(a)*q)}
+  const h=new THREE.Path();h.absarc(0,0,hole,0,Math.PI*2,true);s.holes.push(h);
+  const g=new THREE.ExtrudeGeometry(s,{depth:th,bevelEnabled:false,curveSegments:6});g.translate(0,0,-th/2);g.rotateY(Math.PI/2);return g}
  const sg=starGeo();
- for(let j=0;j<PINS;j++){const w=mesh(sg,M.stars,[(j-12)*3,SY,ZC]);stars.push(w)}
- const sh=mesh(new THREE.CylinderGeometry(3.5,3.5,96,20),M.frame,[0,SY,ZC]);sh.rotation.z=Math.PI/2;
- // slotted cage the wheels turn in (the frame part with 25 windows)
- box(99,2,4,M.frame,0,62,ZC-7);box(99,2,4,M.frame,0,62,ZC+7);
- for(let j=0;j<=PINS;j++)box(1,2,10,M.frame,(j-12.5)*3,62,ZC);
- // comb: 25 teeth, flat on top, thin tip over its star wheel, thick root into the mounting bar
- const LEN=[18.90,18.28,17.76,17.28,16.87,16.48,16.10,18.75,18.31,17.91,17.41,17.06,16.50,16.20,15.72,15.39,14.98,14.62,14.25,13.88,13.50,13.25,12.88,12.50,12.27];
- const TOP=66.9,TIP=ZC+5;
+ for(let j=0;j<PINS;j++){const w=new THREE.Group();w.position.set((j-12)*3,SY,ZC);scene.add(w);mesh(sg,M.stars,null,w);stars.push(w)}
+ const idlers=[];for(const x of [-39.5,39.5]){const g=new THREE.Group();g.position.set(x,SY,ZC);scene.add(g);mesh(mGear(12,3,3.6),M.gears,null,g);idlers.push(g)}
+ // drive shaft above the frame: two bushes keyed into the frame, a 20 mm gear at each end meshing with the 14 mm gear (15 mm apart)
+ const DY=69.48,DZ=-32.37;
+ const drive=new THREE.Group();drive.position.set(0,DY,DZ);scene.add(drive);
+ const driveShaft=box(83,4,7,M.frame,0,0,0,drive);
+ const driveGears=[-39.5,39.5].map(x=>mesh(mGear(18,3,2.2),M.gears,[x,0,0],drive));
+ for(const x of [-20,20]){const b=mesh(new THREE.CylinderGeometry(4.5,4.5,29.8,32),M.frame,[x,DY,DZ],grp('bushes'));b.rotation.z=Math.PI/2}
+ // worm under the crank housing, upright at the back right; it turns the right-hand 20 mm gear
+ const WX=39.5,WZ=-45.36;
+ const worm=new THREE.Group();worm.position.set(WX,62.5,WZ);scene.add(worm);
+ mesh(new THREE.CylinderGeometry(2.9,2.9,14,24),M.gears,[0,7,0],worm);
+ {const pts=[];for(let i=0;i<=260;i++){const t=i/260,a=t*(14/PI)*2*Math.PI;pts.push(new THREE.Vector3(Math.cos(a)*3.9,1+t*12,Math.sin(a)*3.9))}
+  mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts),260,1.1,8,false),M.gears,null,worm)}
+ // crank housing: a post keyed into the frame and a roof over the worm, the crank passing through it
+ box(8,12,9,M.frame,29,71,-45.5,grp('housing'));
+ {const s=new THREE.Shape();s.moveTo(-14.5,-4.68);s.lineTo(0,-4.68);s.absarc(0,0,4.68,-Math.PI/2,Math.PI/2,false);s.lineTo(-14.5,4.68);s.lineTo(-14.5,-4.68);
+  const h=new THREE.Path();h.absarc(0,0,2.1,0,Math.PI*2,true);s.holes.push(h);
+  const g=new THREE.ExtrudeGeometry(s,{depth:3,bevelEnabled:false,curveSegments:16});g.rotateX(Math.PI/2);g.translate(WX,80,WZ);mesh(g,M.frame,null,grp('housing'))}
+ // crank: a Z of 4 x 3 bar, its short leg down through the roof into the worm
+ const crank=new THREE.Group();crank.position.set(WX,80,WZ);scene.add(crank);
+ const leg=box(4,13,3,M.handle,0,-3.5,0,crank),arm=box(19,3,3,M.handle,7.5,1.5,0,crank),knob=box(4,23.5,3,M.handle,15,11.75,0,crank);
+ const grab=[leg,arm,knob];
+ // comb: a 105 mm bar on two legs standing on the base, 25 teeth reaching back to the star wheels at axle height
+ const LEN=[18.81,18.36,17.91,17.48,17.06,16.65,16.26,18.63,18.17,17.73,17.29,16.87,16.46,16.06,15.67,15.29,14.93,14.57,14.22,13.88,13.55,13.23,12.92,12.61,12.32];
+ const START=[.3,.302,.304,.306,.308,.31,.312,.465,.47,.475,.48,.485,.49,.495,.5,.505,.51,.515,.52,.525,.53,.535,.54,.545,.55];
+ const TOP=61.2,TZ=x=>x-14;                                   // comb top; along the comb, x from its tip end -> world Z
+ const combGrp=grp('comb');
  for(let j=0;j<PINS;j++){
-  const m=M.comb.clone(),g=new THREE.Group();g.position.set((j-12)*3,TOP,ROOT);scene.add(g);
-  const thin=Math.min(LEN[j]*.8,ROOT-TIP-2),thick=ROOT-TIP-thin;
-  box(2.6,.6,thin,m,0,-.3,TIP+thin/2-ROOT,g);
-  box(3,4,thick,m,0,-2,-thick/2,g);
+  const m=M.comb.clone(),g=new THREE.Group(),h=j<7?.4:.6,root=TZ(START[j]+LEN[j]);g.position.set((j-12)*3,TOP,root);combGrp.add(g);
+  box(2.6,h,LEN[j],m,0,-h/2,-LEN[j]/2,g);
+  box(3,4,6-root,M.comb,(j-12)*3,TOP-2,(root+6)/2,combGrp);
   teeth.push({g,m});
  }
- box(105,8,11,M.comb,0,TOP-4,13.5);
- for(const x of [-47.5,47.5])box(10,TOP-8-50,11,M.comb,x,50+(TOP-58)/2,13.5);
- for(const x of [-47.5,47.5]){const s=mesh(new THREE.CylinderGeometry(2.6,2.6,1,20),new THREE.MeshStandardMaterial({color:0x9a9da2,metalness:.6,roughness:.35}),[x,TOP+.5,13.5]);s.castShadow=false}
- // crank housing at the back right, crank in the plane x = 54
- box(18,18,16,M.frame,41.5,59,-49);
- const crank=new THREE.Group();crank.position.set(52,62,-49);scene.add(crank);
- const hub=mesh(new THREE.CylinderGeometry(3.2,3.2,4,24),M.handle,[2,0,0],crank);hub.rotation.z=Math.PI/2;
- const arm=box(3,16,3.4,M.handle,3,8,0,crank);
- const knob=mesh(new THREE.CylinderGeometry(2.8,2.8,11,24),M.handle,[8.5,15.5,0],crank);knob.rotation.z=Math.PI/2;
- const grab=[hub,arm,knob];
- // strips
+ box(105,4,10,M.comb,0,TOP-2,11,combGrp);
+ for(const x of [-47.5,47.5])box(10,7.2,10,M.comb,x,53.6,11,combGrp);
+ // strips: in the channel between the cover and the frame, pins up; they come in at the front and leave at the back
+ const clip=[new THREE.Plane(new THREE.Vector3(0,0,-1),21),new THREE.Plane(new THREE.Vector3(0,0,1),120)];
+ const stripMat=new THREE.MeshStandardMaterial({roughness:.6,clippingPlanes:clip,clipShadows:true});
  const RM=PI/2;let stripGrp=null,builtFor=null;
  function buildStrips(){
   if(stripGrp){scene.remove(stripGrp);stripGrp.traverse(o=>{if(o.geometry)o.geometry.dispose()})}
@@ -708,15 +731,128 @@ const V=(()=>{
   const pinG=new THREE.BoxGeometry(2,.8,1.5),rackG=new THREE.BoxGeometry(3,2.25,1.4),mx=new THREE.Matrix4();
   for(const st of plan.strips){
    const L=st.teeth*2*RM,z0=st.rowStart*RM;
-   const sh=box(82,.6,L,stripMat,0,51.3,z0+L/2-RM,stripGrp);sh.castShadow=true;
+   const sh=box(82,.6,L,stripMat,0,53.7,z0+L/2-RM,stripGrp);sh.castShadow=true;
    const rk=new THREE.InstancedMesh(rackG,stripMat,st.teeth*2);let n=0;
-   for(let t=0;t<st.teeth;t++)for(const x of [-39.5,39.5]){mx.makeTranslation(x,52.7,z0+t*2*RM);rk.setMatrixAt(n++,mx)}
+   for(let t=0;t<st.teeth;t++)for(const x of [-39.5,39.5]){mx.makeTranslation(x,55.1,z0+t*2*RM);rk.setMatrixAt(n++,mx)}
    rk.castShadow=rk.receiveShadow=true;stripGrp.add(rk);
    if(st.pins){const pm=new THREE.InstancedMesh(pinG,stripMat,st.pins);let i=0;
-    st.steps.forEach((cols,s)=>{for(const q of cols){mx.makeTranslation((q-12)*3,52,z0+(st.off+s*plan.rs)*RM);pm.setMatrixAt(i++,mx)}});
+    st.steps.forEach((cols,s)=>{for(const q of cols){mx.makeTranslation((q-12)*3,54.4,z0+(st.off+s*plan.rs)*RM);pm.setMatrixAt(i++,mx)}});
     pm.castShadow=pm.receiveShadow=true;stripGrp.add(pm)}
   }
  }
+ /* ---- the real parts, read from the person's own copy of the designer's files on this device (never uploaded) ---- */
+ // frame coordinates (the designer's frame part as stored, up = -y) -> this scene
+ const toScene=(x,y,z)=>[-z,61-y,-x-30];
+ const ID=[[1,0,0],[0,1,0],[0,0,1]],RX=[[1,0,0],[0,-1,0],[0,0,-1]];
+ // each part: its size as the designer stores it, palette colour, and where it goes (rotation, offset in frame coordinates)
+ const KNOWN={
+  cover:[[70,12,93],'frame',[[ID,[-15,5,0]]]], frame:[[40,8,93],'frame',[[ID,[0,0,0]]]],
+  axle:[[7,4,93],'frame',[[ID,[-10,0,0]]]], shaft:[[7,4,83],'frame',[[ID,[2.37,-8.48,0]]]],
+  bush:[[9,13,29.8],'frame',[[ID,[2.37,-6.48,20]],[ID,[2.37,-6.48,-20]]]],
+  housing:[[9.36,20,19.5],'frame',[[ID,[15.68,-9,-34.75]]]], worm:[[10,14,10],'gears',[[ID,[15.36,-8.5,-39.5]]]],
+  crank:[[19,33.5,3],'handle',[[RX,[7.86,-25.75,-39.5]]]],
+  gear20:[[19.99,19.78,3],'gears',[[ID,[2.37,-8.48,39.5]],[ID,[2.37,-8.48,-39.5]]]],
+  gear14:[[13.99,13.99,3],'gears',[[ID,[-10,0,39.5]],[ID,[-10,0,-39.5]]]],
+  star:[[13.99,13.99,1.8],'stars',Array.from({length:25},(_,j)=>[ID,[-10,0,36-3*j]])]};
+ const NAMES={base:'base',comb:'comb',cover:'cover',frame:'frame',axle:'star-wheel axle',shaft:'drive shaft',bush:'bushes',housing:'crank housing',worm:'worm',crank:'crank',gear20:'20 mm gears',gear14:'14 mm gears',star:'star wheels'};
+ // where each kind lives in the scene: the group it turns with, and the drawn objects it replaces
+ const slot=(k,i)=>k==='star'?stars[i]:k==='gear14'?idlers[i]:k==='gear20'||k==='shaft'?drive:k==='worm'?worm:k==='crank'?crank:scene;
+ const drawn=k=>({base:[baseMesh,tmesh],comb:[combGrp],cover:[grp('cover')],frame:[grp('frame')],axle:[grp('axle')],bush:[grp('bushes')],housing:[grp('housing')],
+  shaft:[driveShaft],gear20:driveGears,gear14:idlers.map(g=>g.children[0]),star:stars.map(g=>g.children[0]),worm:[...worm.children],crank:[leg,arm,knob]})[k];
+ let real=[];
+ const bbox=a=>{const mn=[1e9,1e9,1e9],mx=[-1e9,-1e9,-1e9];for(let i=0;i<a.length;i+=3)for(let k=0;k<3;k++){const v=a[i+k];if(v<mn[k])mn[k]=v;if(v>mx[k])mx[k]=v}return {mn,mx,d:mx.map((v,k)=>v-mn[k]),c:mx.map((v,k)=>(v+mn[k])/2)}};
+ const near=(a,b,t)=>a.every((v,i)=>Math.abs(v-b[i])<=t);
+ function identify(pos){
+  const b=bbox(pos),sd=[...b.d].sort((x,y)=>x-y);
+  for(const k in KNOWN)if(near(b.d,KNOWN[k][0],.08))return k;
+  if(near(sd,[50,100,115],.4))return 'base';
+  if(near(sd,[11.2,29.7,105],.4))return 'comb';
+  return null}
+ // rows of a rotation taking the part's own axes to the scene's, for the base and the comb (whatever way round they were saved)
+ function orient(kind,pos){
+  const b=bbox(pos),ax=[0,1,2],near1=(i,v)=>Math.abs(i-v)<.6;
+  const byLen=L=>ax.find(k=>Math.abs(b.d[k]-L)<.6);
+  const e=k=>[0,1,2].map(i=>i===k?1:0),cross=(a,c)=>[a[1]*c[2]-a[2]*c[1],a[2]*c[0]-a[0]*c[2],a[0]*c[1]-a[1]*c[0]],sc=(v,s)=>v.map(x=>x*s);
+  let Y,Z;
+  if(kind==='base'){const h=byLen(50),f=byLen(100);let lo=0,hi=0,sum=0,n=0;
+   for(let i=0;i<pos.length;i+=3){const v=pos[i+h];if(near1(v,b.mn[h]))lo++;if(near1(v,b.mx[h]))hi++}
+   const top=hi>lo?b.mx[h]:b.mn[h];          // the floor (holes, lettering) has far more detail than the open rim
+   for(let i=0;i<pos.length;i+=3)if(near1(pos[i+h],top)){sum+=pos[i+f]-b.c[f];n++}
+   Y=sc(e(h),top===b.mx[h]?1:-1);Z=sc(e(f),sum>=0?1:-1)}   // the comb's holes sit towards the front
+  else{const h=byLen(11.2),t=byLen(29.7);const span=end=>{let a=1e9,c=-1e9;for(let i=0;i<pos.length;i+=3){if(Math.abs(pos[i+t]-end)<3){const v=pos[i+h];if(v<a)a=v;if(v>c)c=v}}return c-a};
+   const tipsAtMin=span(b.mn[t])<span(b.mx[t]);     // only the thin tips at one end; legs and bar at the other
+   const tipEnd=tipsAtMin?b.mn[t]:b.mx[t];let top=0,n=0;
+   for(let i=0;i<pos.length;i+=3)if(Math.abs(pos[i+t]-tipEnd)<1){top+=pos[i+h];n++}top/=n;
+   Y=sc(e(h),top>b.c[h]?1:-1);Z=sc(e(t),tipsAtMin?1:-1)}      // tips point to the back (-Z)
+  return [cross(Y,Z),Y,Z]}
+ function place(kind,pos){
+  const out=[];
+  if(kind==='base'||kind==='comb'){
+   const R=orient(kind,pos),w=new Float32Array(pos.length);
+   for(let i=0;i<pos.length;i+=3)for(let r=0;r<3;r++)w[i+r]=R[r][0]*pos[i]+R[r][1]*pos[i+1]+R[r][2]*pos[i+2];
+   const b=bbox(w),t=kind==='base'?[-b.c[0],50-b.mx[1],-b.c[2]]:[-b.c[0],TOP-b.mx[1],-13.7-b.mn[2]];
+   for(let i=0;i<w.length;i+=3){w[i]+=t[0];w[i+1]+=t[1];w[i+2]+=t[2]}
+   out.push({w,parent:scene});return out}
+  const c=bbox(pos).c;
+  KNOWN[kind][2].forEach(([Rm,tt],i)=>{const parent=slot(kind,i),o=parent.position,w=new Float32Array(pos.length);
+   for(let k=0;k<pos.length;k+=3){const v=[pos[k]-c[0],pos[k+1]-c[1],pos[k+2]-c[2]];
+    const f=[0,1,2].map(r=>Rm[r][0]*v[0]+Rm[r][1]*v[1]+Rm[r][2]*v[2]+tt[r]),q=toScene(...f);
+    w[k]=q[0]-(parent===scene?0:o.x);w[k+1]=q[1]-(parent===scene?0:o.y);w[k+2]=q[2]-(parent===scene?0:o.z)}
+   out.push({w,parent})});
+  return out}
+ const geo=w=>{const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(w,3));g.computeVertexNormals();return g};
+ function clearReal(){for(const r of real){r.o.parent&&r.o.parent.remove(r.o);r.o.geometry&&r.o.geometry.dispose()}
+  real=[];for(const k in NAMES)for(const o of drawn(k))o.visible=true;
+  teeth.forEach((t,j)=>{t.g=t.g0||t.g});grab.length=0;grab.push(leg,arm,knob)}
+ function applyReal(list){
+  clearReal();const got=[];
+  for(const {kind,pos} of list){if(got.includes(kind))continue;got.push(kind);
+   for(const o of drawn(kind))o.visible=false;
+   const mat=M[kind==='comb'?'comb':kind==='base'?'base':KNOWN[kind][1]];
+   for(const {w,parent} of place(kind,pos)){
+    if(kind==='comb'){splitComb(w);continue}
+    const o=new THREE.Mesh(geo(w),mat);o.castShadow=o.receiveShadow=true;parent.add(o);real.push({o});
+    if(kind==='crank'){if(grab[0]===leg)grab.length=0;grab.push(o)}}}
+  return got}
+ // the real comb: each thin tooth gets its own piece so it can ring when plucked
+ function splitComb(w){
+  const tri=w.length/9,own=new Int16Array(tri).fill(-1),zr=new Array(PINS).fill(1e9);
+  for(let k=0;k<w.length;k+=3){const y=w[k+1];if(y<TOP-1.6){const j=Math.round(w[k]/3)+12;if(j>=0&&j<PINS&&Math.abs(w[k]-(j-12)*3)<1.45)zr[j]=Math.min(zr[j],w[k+2])}}
+  for(let t=0;t<tri;t++){let x=0,y=0,z=0;for(let v=0;v<3;v++){x+=w[t*9+v*3];y+=w[t*9+v*3+1];z+=w[t*9+v*3+2]}x/=3;y/=3;z/=3;
+   const j=Math.round(x/3)+12;if(j>=0&&j<PINS&&Math.abs(x-(j-12)*3)<1.45&&y>TOP-1.2&&z<zr[j]-.2)own[t]=j}
+  const pick=j=>{const a=[];for(let t=0;t<tri;t++)if(own[t]===j)for(let v=0;v<9;v++)a.push(w[t*9+v]);return new Float32Array(a)};
+  const body=new THREE.Mesh(geo(pick(-1)),M.comb);body.castShadow=body.receiveShadow=true;scene.add(body);real.push({o:body});
+  teeth.forEach((t,j)=>{const a=pick(j),g=new THREE.Group(),piv=[(j-12)*3,TOP,zr[j]<1e8?zr[j]:0];g.position.set(...piv);scene.add(g);
+   for(let k=0;k<a.length;k+=3){a[k]-=piv[0];a[k+1]-=piv[1];a[k+2]-=piv[2]}
+   const o=new THREE.Mesh(geo(a),t.m);o.castShadow=o.receiveShadow=true;g.add(o);real.push({o:g});t.g0=t.g0||t.g;t.g=g})}
+ // reading 3MF (zip of XML meshes) and STL files
+ const loadScript=src=>new Promise((res,rej)=>{const e=document.createElement('script');e.src=src;e.onload=res;e.onerror=()=>rej(new Error('could not load '+src));document.head.appendChild(e)});
+ function stlMeshes(buf){const dv=new DataView(buf),n=buf.byteLength>=84?dv.getUint32(80,true):0;
+  if(84+n*50===buf.byteLength){const a=new Float32Array(n*9);for(let i=0;i<n;i++)for(let k=0;k<9;k++)a[i*9+k]=dv.getFloat32(84+i*50+12+k*4,true);return [a]}
+  const txt=new TextDecoder().decode(buf),v=[...txt.matchAll(/vertex\s+(\S+)\s+(\S+)\s+(\S+)/g)].map(m=>[+m[1],+m[2],+m[3]]).flat();return [new Float32Array(v)]}
+ function modelMeshes(xml){const out=[];
+  for(const m of xml.matchAll(/<object\b[^>]*>([\s\S]*?)<\/object>/g)){const body=m[1];if(!body.includes('<mesh'))continue;
+   const V=[...body.matchAll(/<vertex\s+x="([^"]+)"\s+y="([^"]+)"\s+z="([^"]+)"/g)].map(q=>[+q[1],+q[2],+q[3]]);
+   const T=[...body.matchAll(/<triangle\s+v1="(\d+)"\s+v2="(\d+)"\s+v3="(\d+)"/g)];const a=new Float32Array(T.length*9);
+   T.forEach((t,i)=>{for(let k=0;k<3;k++){const p=V[+t[k+1]];a[i*9+k*3]=p[0];a[i*9+k*3+1]=p[1];a[i*9+k*3+2]=p[2]}});out.push(a)}
+  return out}
+ async function loadReal(files){
+  const meshes=[];
+  for(const f of files){const buf=await f.arrayBuffer();
+   if(/\.3mf$/i.test(f.name)){if(!window.fflate)await loadScript('https://cdn.jsdelivr.net/npm/fflate@0.8.2/umd/index.js');
+    const z=fflate.unzipSync(new Uint8Array(buf),{filter:e=>/\.model$/i.test(e.name)});
+    for(const n in z)meshes.push(...modelMeshes(new TextDecoder().decode(z[n])))}
+   else if(/\.stl$/i.test(f.name))meshes.push(...stlMeshes(buf))}
+  const found=[];for(const pos of meshes){const kind=identify(pos);if(kind&&!found.some(x=>x.kind===kind))found.push({kind,pos})}
+  // keep what was there before for the kinds these files did not have (e.g. the comb from its own STL)
+  const prev=await idb('readonly',st=>st.get('parts')).catch(()=>null)||[];
+  const all=[...found,...prev.filter(p=>!found.some(x=>x.kind===p.kind))];
+  if(found.length)await idb('readwrite',st=>st.put(all,'parts')).catch(()=>{});
+  return {got:applyReal(all).map(k=>NAMES[k]),read:meshes.length,added:found.length}}
+ const idb=(mode,fn)=>new Promise((res,rej)=>{const r=indexedDB.open('musicbox-real-parts',1);r.onupgradeneeded=()=>r.result.createObjectStore('p');
+  r.onsuccess=()=>{const tx=r.result.transaction('p',mode),q=fn(tx.objectStore('p'));tx.oncomplete=()=>res(q&&q.result);tx.onerror=()=>rej(tx.error)};r.onerror=()=>rej(r.error)});
+ async function forgetReal(){clearReal();await idb('readwrite',st=>st.delete('parts')).catch(()=>{})}
+ const realReady=idb('readonly',st=>st.get('parts')).then(l=>l&&l.length?applyReal(l).map(k=>NAMES[k]):[]).catch(()=>[]);
  function textTex(){
   const t=S.text,P=S.pal,c=tctx,k=16;c.clearRect(0,0,1600,416);
   if(!t.str.trim()){ttex.needsUpdate=true;return}
@@ -736,10 +872,10 @@ const V=(()=>{
  function size(){const w=cv.clientWidth,h=cv.clientHeight;if(!w||!h)return;R.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix()}
  new ResizeObserver(size).observe(cv);size();
  // crank dragging: ray onto the crank's plane, angle around the hub
- const ray=new THREE.Raycaster(),ndc=new THREE.Vector2(),cpl=new THREE.Plane(new THREE.Vector3(1,0,0),-55),hit=new THREE.Vector3();
+ const ray=new THREE.Raycaster(),ndc=new THREE.Vector2(),cpl=new THREE.Plane(new THREE.Vector3(0,1,0),-81.5),hit=new THREE.Vector3();
  let drag=null;
  const setRay=e=>{const r=cv.getBoundingClientRect();ndc.set((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1);ray.setFromCamera(ndc,cam)};
- const angAt=()=>ray.ray.intersectPlane(cpl,hit)?Math.atan2(hit.y-62,-(hit.z+49)):null;
+ const angAt=()=>ray.ray.intersectPlane(cpl,hit)?Math.atan2(-(hit.z-WZ),hit.x-WX):null;
  cv.addEventListener('pointerdown',e=>{setRay(e);if(!ray.intersectObjects(grab,false).length)return;
   audio();const a=angAt();if(a===null)return;drag={a,was:playing};setPlay(false);ctl.enabled=false;cv.setPointerCapture(e.pointerId);cv.style.cursor='grabbing';e.stopImmediatePropagation()},true);
  cv.addEventListener('pointermove',e=>{setRay(e);
@@ -748,7 +884,7 @@ const V=(()=>{
   turn(-d)});
  const end=()=>{if(!drag)return;ctl.enabled=true;cv.style.cursor='';if(drag.was)setPlay(true);drag=null};
  cv.addEventListener('pointerup',end);cv.addEventListener('pointercancel',end);
- const RPT=8; // pin rows per crank turn in this model
+ const RPT=2; // pin rows per crank turn: the worm moves the drive gear one tooth, pi mm of strip
  function turn(d){if(!plan)return;const t0=T,p=posAt(T)+d/(2*Math.PI)*RPT;seek(timeAt(Math.max(0,p)));
   if(T>t0)for(const ev of plan.events)if(ev.t>t0&&ev.t<=T)for(const q of ev.cols)tone(q);status()}
  // light a part up for a moment, so the palette's icon can point at it
@@ -761,20 +897,33 @@ const V=(()=>{
   if(HL){const ph=(now-HL.t0)/1800;baseCol.set(S.pal[HL.k]);
    if(ph>=1){for(const m of matsOf(HL.k))m.color.copy(baseCol);HL=null}
    else{const a=Math.pow(Math.sin(ph*Math.PI*3),2)*(ph<.8?1:(1-ph)/.2)*.85;for(const m of matsOf(HL.k))m.color.copy(baseCol).lerp(hiCol,a)}}
-  const p=plan?posAt(T):0;
-  if(stripGrp)stripGrp.position.z=ZC-p*RM;
-  drive.rotation.x=-(p*RM)/6.5;crank.rotation.x=-p/RPT*2*Math.PI;
+  const p=plan?posAt(T):0,mm=p*RM;
+  // the strip goes in at the front and moves back; a pin row plucks when it reaches the star-wheel axle
+  if(stripGrp)stripGrp.position.z=ZC-mm;
+  // 14 mm gears roll on the strip's racks, the 20 mm gears turn the other way, the worm turns once per tooth (pi mm of strip)
+  for(const g of idlers)g.rotation.x=mm/6;drive.rotation.x=-mm/9;worm.rotation.y=crank.rotation.y=-2*mm;
   for(let j=0;j<PINS;j++){const a=now>=flash[j]?Math.max(0,1-(now-flash[j])/450):0,t=teeth[j];
    t.m.emissive.setRGB(a*.9,a*.38,0);t.g.rotation.x=reduce?0:Math.sin(now*.11+j)*a*.025;
    const e=now>=flash[j]?Math.min(1,(now-flash[j])/140):0;stars[j].rotation.x=(Math.max(0,starN[j]-1)+e)*Math.PI/6}
   ctl.update();R.render(scene,cam);
  }
- const VIEWS={whole:[[118,138,188],[0,42,0]],comb:[[26,104,34],[0,60,-12]],crank:[[150,95,-20],[45,60,-45]]};
+ const VIEWS={whole:[[118,150,190],[0,55,-8]],comb:[[30,108,42],[0,58,-14]],crank:[[110,120,10],[38,74,-40]]};
  function view(n){const [p,t]=VIEWS[n];cam.position.set(...p);ctl.target.set(...t);ctl.update()}
- return {sync,draw,view,highlight};
+ return {sync,draw,view,highlight,loadReal,forgetReal,realReady};
 })();
-if(!V){$('#v3').hidden=true;$('#box').hidden=false;$('#hint3').hidden=true;$('#views3').hidden=true}
-else $('#views3').onclick=e=>{const b=e.target.closest('[data-v]');if(b)V.view(b.dataset.v)};
+if(!V){$('#v3').hidden=true;$('#box').hidden=false;$('#hint3').hidden=true;$('#views3').hidden=true;$('#real3').hidden=true;$('#realMsg').hidden=true}
+else{
+ $('#views3').onclick=e=>{const b=e.target.closest('[data-v]');if(b)V.view(b.dataset.v)};
+ const realSay=(got,extra)=>{$('#realOff').hidden=!got.length;
+  $('#realMsg').textContent=got.length?`Real parts in place: ${got.join(', ')}.${extra||''} They stay on this device.`:(extra||'The drawing follows the real layout. To see the actual parts, choose the designer\'s 3MF and your comb STL on this device: they are read here and never uploaded.')};
+ V.realReady.then(g=>{if(g.length)realSay(g)});
+ $('#realBtn').onclick=()=>$('#realFile').click();
+ $('#realFile').onchange=async e=>{const fs=[...e.target.files];e.target.value='';if(!fs.length)return;
+  $('#realMsg').textContent='Reading '+fs.map(f=>f.name).join(', ')+'…';
+  try{const r=await V.loadReal(fs);realSay(r.got,r.added?'':' Nothing in these files matched a part of this music box.')}
+  catch(err){$('#realMsg').textContent='Could not read the file: '+(err.message||err)}};
+ $('#realOff').onclick=async()=>{await V.forgetReal();realSay([])};
+}
 // a part's icon lights that part up in the 3D view (and brings the view on screen if it is scrolled away)
 document.addEventListener('click',e=>{const b=e.target.closest('.pic[data-show]');if(!b)return;
  const v=$('#v3'),r=v&&!v.hidden?v.getBoundingClientRect():null;
