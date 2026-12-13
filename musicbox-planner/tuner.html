@@ -18,7 +18,8 @@ button,select{font:inherit;min-height:44px;border-radius:12px;border:1px solid v
 button.main{background:var(--acc);color:#fff;border-color:var(--acc);font-weight:600}
 button:disabled{opacity:.45}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-.grow{flex:1}
+.grow{flex:1 1 200px;min-width:0}
+select{max-width:100%;text-overflow:ellipsis}
 label.chk{display:flex;gap:8px;align-items:center;min-height:44px}
 #meter{height:10px;border-radius:5px;background:#eee;overflow:hidden}
 #meterBar{height:100%;width:0;background:var(--acc);transition:width .08s}
@@ -64,6 +65,14 @@ td.ok{color:var(--ok);font-weight:600}td.mid{color:var(--mid);font-weight:600}td
   <button id="start" class="main">🎤 Ξεκίνα το μικρόφωνο</button>
  </div>
  <p class="mut" id="startNote">Θα σου ζητηθεί άδεια για το μικρόφωνο. Βάλε το κινητό 5–10 εκατοστά από το χτένι, σε ήσυχο δωμάτιο.</p>
+ <div class="row">
+  <select id="strict" class="grow" aria-label="Απόρριψη θορύβου">
+   <option value="near">Θόρυβος: αυστηρό φίλτρο (κινητό κοντά)</option>
+   <option value="mid">Θόρυβος: ήπιο φίλτρο</option>
+  </select>
+  <button id="noiseBtn" disabled>🤫 Μέτρησε τον θόρυβο</button>
+ </div>
+ <p class="mut" id="noiseNote">Η σελίδα μαθαίνει μόνη της τον θόρυβο του χώρου. Για καλύτερο αποτέλεσμα, πάτα «Μέτρησε τον θόρυβο» και μείνε 2 δευτερόλεπτα ήσυχα.</p>
  <div id="meter" aria-hidden="true"><div id="meterBar"></div></div>
 </div>
 
@@ -127,7 +136,7 @@ const $=id=>document.getElementById(id);
 const KEY='combTuner.v1';
 
 /* ---------- state ---------- */
-let S={comb:'tuned',cur:0,auto:true,data:{tuned:{},orig:{}}};
+let S={comb:'tuned',cur:0,auto:true,strict:'near',data:{tuned:{},orig:{}}};
 try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&s.data)S=Object.assign(S,s)}catch(e){}
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
 const meas=i=>S.data[S.comb][i]||[];
@@ -169,7 +178,8 @@ function draw(){
  $('tbody').innerHTML=rows;
  $('summary').textContent=n?`${n} από 25 δόντια μετρημένα. Όλο το χτένι είναι ${fmtC(off)} cents από το κανονικό G4 = 392 Hz (αυτό δεν πειράζει). Μεγαλύτερη απόκλιση μεταξύ τους: ${worst.toFixed(0)} cents.`:'Δεν υπάρχουν ακόμη μετρήσεις.';
 }
-$('comb').value=S.comb;$('auto').checked=S.auto;
+$('comb').value=S.comb;$('auto').checked=S.auto;$('strict').value=S.strict;
+$('strict').onchange=e=>{S.strict=e.target.value;save()};
 $('comb').onchange=e=>{S.comb=e.target.value;save();draw()};
 $('auto').onchange=e=>{S.auto=e.target.checked;save()};
 $('prev').onclick=()=>{if(S.cur>0){S.cur--;save();draw()}};
@@ -205,7 +215,7 @@ function onSamples(x){
  for(let k=0;k<x.length;k++){BUF[wr%BUF.length]=x[k];wr++}
  hopAcc+=x.length;
  while(hopAcc>=HOP){hopAcc-=HOP;hop(wr-hopAcc-HOP)}
- if(pending&&wr>=pending.due){const p=pending;pending=null;analyse(p.t0)}
+ if(pending&&wr>=pending.due){const p=pending;pending=null;analyse(p.t0,p.env0)}
 }
 const at=i=>BUF[((i%BUF.length)+BUF.length)%BUF.length];
 // band-pass around where the selected tooth should sound, so hiss, hum and handling noise don't hide a soft pluck
@@ -213,36 +223,95 @@ let bq={key:'',b0:0,b2:0,a1:0,a2:0,x1:0,x2:0,y1:0,y2:0};
 function band(){const r=range(S.cur),key=r[0].toFixed(1)+'/'+r[1].toFixed(1);if(bq.key===key)return;
  const f0=Math.sqrt(r[0]*r[1]),N=Math.log2(r[1]/r[0]),Q=Math.sqrt(Math.pow(2,N))/(Math.pow(2,N)-1),w=2*Math.PI*f0/fs,al=Math.sin(w)/(2*Q),a0=1+al;
  Object.assign(bq,{key,b0:al/a0,b2:-al/a0,a1:-2*Math.cos(w)/a0,a2:(1-al)/a0})}
+// short spectra every hop for the onset: how much new sound appears in the band (steady hums and tones add nothing)
+const SN=1024,SRE=new Float64Array(SN),SIM=new Float64Array(SN),HANN=Float64Array.from({length:SN},(_,i)=>.5-.5*Math.cos(2*Math.PI*i/(SN-1)));
+let prevMag=null,prevK0=0,fluxRef=0,lastFx=0,ENV=new Float64Array(64),MAGS=new Array(64),envAt=0;
+function flux(s,lo,hi){
+ for(let i=0;i<SN;i++){SRE[i]=at(s+HOP-SN+i)*HANN[i];SIM[i]=0}fft(SRE,SIM);
+ const k0=Math.max(1,Math.floor(lo*SN/fs)),k1=Math.min(SN/2-1,Math.ceil(hi*SN/fs)),mag=new Float64Array(k1-k0+1);let f=0,sum=0,ps=0;
+ for(let k=k0;k<=k1;k++){const m=Math.hypot(SRE[k],SIM[k]);mag[k-k0]=m;sum+=m}
+ if(prevMag&&prevMag.length===mag.length){for(let k=0;k<mag.length;k++){f+=Math.max(0,mag[k]-prevMag[k]);ps+=prevMag[k]}}else ps=sum;
+ prevMag=mag;prevK0=k0;return {f,rise:sum/(ps+1e-12)}}
 function hop(s){
  band();let e=0;
  for(let i=s;i<s+HOP;i++){const x=at(i),y=bq.b0*x+bq.b2*bq.x2-bq.a1*bq.y1-bq.a2*bq.y2;bq.x2=bq.x1;bq.x1=x;bq.y2=bq.y1;bq.y1=y;e+=y*y}e/=HOP;
  const lvl=Math.max(0,Math.min(1,(10*Math.log10(e+1e-12)+100)/80));$('meterBar').style.width=(lvl*100).toFixed(0)+'%';
  if(warm<40){floorE=warm?floorE*.9+e*.1:e;warm++;return}
- const trig=e>floorE*10&&e>1e-11&&s-lastTrig>fs*.3;
- if(trig&&!pending){lastTrig=s;const r=range(S.cur);const n1=Math.min(8192,Math.max(1024,Math.round(fs*40/r[2])));pending={t0:s,due:s+Math.round(fs*.006)+n1+HOP}}
+ const r=range(S.cur),fx=flux(s,r[0],r[1]);
+ MAGS[envAt%64]={m:prevMag,k0:prevK0};ENV[envAt++%64]=e;
+ const onset=!noiseRun&&e>1e-11&&(e>floorE*10||(fx.f>fluxRef*8&&fx.rise>1.25&&fx.f>1e-4));
+ // a much stronger onset replaces one still waiting (a pluck while someone talks is not lost behind a syllable)
+ const trig=onset&&(s-lastTrig>fs*.15||fx.f>lastFx*3);
+ if(trig&&pending)pending=null;
+ if(!trig)fluxRef=fluxRef?fluxRef*.97+Math.min(fx.f,fluxRef*3)*.03:fx.f;
+ if(trig&&!pending){lastTrig=s;lastFx=fx.f;const n1=Math.min(8192,Math.max(1024,Math.round(fs*40/r[2])));pending={t0:s,env0:envAt-1,fx:fx.f,due:Math.max(s+Math.round(fs*.006)+n1+HOP,s+Math.round(fs*.07))}}
  // the background level: follows quiet quickly, loud slowly, and is left alone while a tooth rings
  if(!trig&&s-lastTrig>fs*.5)floorE=e<floorE?floorE*.9+e*.1:floorE*.998+Math.min(e,floorE*2)*.002;
+ // the room's spectrum: a few times a second while it is quiet, much faster during the explicit check
+ const quiet=!pending&&s-lastTrig>fs*.8;
+ if(noiseRun&&s-lastBg>fs*.1){lastBg=s;bgLearn(spec(s-4096,4096),.25);if(s>=noiseRun.end){noiseRun=null;
+   $('noiseNote').textContent='Ο θόρυβος του χώρου μετρήθηκε. Ό,τι ακουγόταν τώρα θα αγνοείται.';$('noiseNote').style.color='var(--ok)';$('noiseBtn').disabled=false}}
+ else if(quiet&&s-lastBg>fs*.4){lastBg=s;bgLearn(spec(s-4096,4096),.15)}
 }
-function spectrumPeak(start,N,lo,hi){
- const w=new Float64Array(N);let mean=0;for(let i=0;i<N;i++)mean+=at(start+i);mean/=N;
- RE.fill(0);IM.fill(0);
- for(let i=0;i<N;i++)RE[i]=(at(start+i)-mean)*(0.5-0.5*Math.cos(2*Math.PI*i/(N-1)));
- fft(RE,IM);
- const k0=Math.max(2,Math.floor(lo*M/fs)),k1=Math.min(M/2-2,Math.ceil(hi*M/fs));
- const mag=new Float64Array(k1-k0+1);let best=k0,bm=-1;
- for(let k=k0;k<=k1;k++){const m=RE[k]*RE[k]+IM[k]*IM[k];mag[k-k0]=m;if(m>bm){bm=m;best=k}}
- const a=Math.log(RE[best-1]**2+IM[best-1]**2+1e-30),b=Math.log(bm+1e-30),c=Math.log(RE[best+1]**2+IM[best+1]**2+1e-30);
- const den=a-2*b+c,p=den<0?.5*(a-c)/den:0;
- const sorted=Array.from(mag).sort((x,y)=>x-y),med=sorted[sorted.length>>1]+1e-30;
- return {f:(best+p)*fs/M,snr:10*Math.log10(bm/med),mag,k0}}
-function analyse(t0){
- const [lo,hi,e]=range(S.cur),start=t0+Math.round(fs*.006);
+// power spectrum of a Hann window at start, N samples long, per bin up to KMAX, divided by the window's energy
+// (so steady noise reads the same whatever the window length, while a tone stands out more in a longer window)
+const KMAX=Math.ceil(2700*M/48000)+4;
+function spec(start,N){
+ let mean=0;for(let i=0;i<N;i++)mean+=at(start+i);mean/=N;
+ RE.fill(0);IM.fill(0);let w2=0;
+ for(let i=0;i<N;i++){const w=0.5-0.5*Math.cos(2*Math.PI*i/(N-1));w2+=w*w;RE[i]=(at(start+i)-mean)*w}
+ fft(RE,IM);const kmax=Math.min(M/2-2,Math.ceil(2700*M/fs)+4),pw=new Float64Array(kmax+1);
+ for(let k=0;k<=kmax;k++)pw[k]=(RE[k]*RE[k]+IM[k]*IM[k])/w2;return pw}
+// the room's noise, learnt while nothing is plucked
+let BG=null,bgN=0,lastBg=-1e9,noiseRun=null;
+function bgLearn(pw,w){if(!BG||BG.length!==pw.length){BG=Float64Array.from(pw);bgN=1;return}
+ for(let k=0;k<pw.length;k++){const a=pw[k]>BG[k]*4?w*.2:w;BG[k]=BG[k]*(1-a)+pw[k]*a}bgN++}
+const STRICT={near:{prom:14,fresh:10,pure:14,alone:12,decay:2,drift:20,attack:3},mid:{prom:12,fresh:7,pure:12,alone:8,decay:1,drift:25,attack:4}};
+// one try at a window length: the strongest component that is new (not in the room before the pluck), with checks
+function judge(start,t0,N,lo,hi){
+ const k0=Math.max(2,Math.floor(lo*M/fs)),k1=Math.min(Math.ceil(hi*M/fs),KMAX);
+ const A=spec(start,N),P=spec(t0-N-4*HOP,N),L=spec(start+Math.max(N>>1,Math.round(fs*.02)),N);
+ const ref=k=>Math.max(P[k],BG&&BG.length===A.length?BG[k]:0)+1e-20;
+ // what is new since before the pluck: the spectrum minus the room's
+ const D=k=>Math.max(A[k]-ref(k),A[k]*1e-6);
+ let best=k0,bx=-1;for(let k=k0;k<=k1;k++){const x=A[k]-2*ref(k);if(x>bx){bx=x;best=k}}
+ const interp=(G,k)=>{const a=Math.log(G(k-1)),b=Math.log(G(k)),c=Math.log(G(k+1)),den=a-2*b+c;return k+(den<0?.5*(a-c)/den:0)};
+ const f=interp(D,best)*fs/M;
+ // the strongest other new peak, away from this one (a voice or a chord has several)
+ const guard=Math.ceil(4*M/N)+2;let second=1e-30;
+ for(let k=k0+1;k<k1;k++)if(Math.abs(k-best)>guard){const d=D(k);if(d>D(k-1)&&d>=D(k+1)&&d>second)second=d}
+ // the same tone a little later: lower, and at the same pitch
+ const DL=k=>Math.max(L[k]-ref(k),L[k]*1e-6);
+ let lk=best;for(let k=Math.max(k0+1,best-12);k<=Math.min(k1-1,best+12);k++)if(DL(k)>DL(lk))lk=k;
+ const fl=interp(DL,lk)*fs/M;
+ const band=Array.from(A.slice(k0,k1+1)).sort((x,y)=>x-y),med=band[band.length>>1]+1e-30;
+ const dB=x=>10*Math.log10(x);
+ return {f,A,P,L,k0,k1,best,ref,N,
+  prom:dB(A[best]/ref(best)),fresh:dB(A[best]/(P[best]+1e-20)),pure:dB(A[best]/med),alone:dB(D(best)/second),
+  decay:dB(D(best)/DL(lk)),drift:Math.abs(1200*Math.log2(fl/f))}}
+function analyse(t0,env0){
+ const [lo,hi,e]=range(S.cur),start=t0+Math.round(fs*.006),T=STRICT[S.strict]||STRICT.near;
+// attack: hops from the trigger until the sound at this frequency reaches most of its peak (a plucked tooth is there at once)
+ const attackAt=f=>{const val=i=>{const h=MAGS[(env0+i+64)%64];if(!h||!h.m)return 0;const k=Math.round(f*SN/fs)-h.k0;let v=0;for(let d=-1;d<=1;d++)if(h.m[k+d]>v)v=h.m[k+d];return v};
+  // rise time from 10 % to 90 % of the peak, over the hops around the trigger (independent of when it fired)
+  const v=[];for(let i=-6;i<14;i++)v.push(val(i));const lo=Math.min(...v.slice(0,6)),ip=v.indexOf(Math.max(...v)),pk=v[ip]-lo;
+  if(pk<=0)return 99;let i10=ip,i90=ip;while(i10>0&&v[i10-1]-lo>pk*.1)i10--;while(i90>0&&v[i90-1]-lo>pk*.9)i90--;return ip-i10};
  // two window lengths: the longer is more precise, the shorter suits a tooth that dies away fast
  const n1=Math.min(8192,Math.max(1024,Math.round(fs*40/e))),n2=Math.max(1024,n1>>1);
- const A=spectrumPeak(start,n1,lo,hi),B=spectrumPeak(start,n2,lo,hi);
- const R=A.snr>=B.snr-3?A:B;lastSpec={...R,lo,hi};drawSpec();
+ const tries=[judge(start,t0,n1,lo,hi),judge(start,t0,n2,lo,hi)];
+ for(const r of tries)r.attack=attackAt(r.f);
+ const pass=r=>r.prom>=T.prom&&r.fresh>=T.fresh&&r.pure>=T.pure&&r.alone>=T.alone&&r.decay>=T.decay&&r.drift<=T.drift&&r.attack<=T.attack;
+ const R=tries.find(pass)||tries.sort((x,y)=>y.prom-x.prom)[0];
+ lastSpec={...R,lo,hi};drawSpec();
+ (window.tunerLog=window.tunerLog||[]).push({t:+(t0/fs).toFixed(2),f:+R.f.toFixed(1),ok:pass(R),attack:R.attack,prom:+R.prom.toFixed(1),fresh:+R.fresh.toFixed(1),pure:+R.pure.toFixed(1),alone:+R.alone.toFixed(1),decay:+R.decay.toFixed(1),drift:+R.drift.toFixed(1),N:R.N});if(tunerLog.length>50)tunerLog.shift();
  const testing=performance.now()<testUntil;
- if(R.snr<14){$('msg').textContent='Δεν ακούστηκε καθαρά. Ξαναχτύπα, λίγο πιο δυνατά ή πιο κοντά.';$('msg').style.color='var(--mid)';return}
+ if(!pass(R)){
+  const why=R.fresh<T.fresh?'ήταν ήδη στον χώρο πριν το χτύπημα (θόρυβος από το περιβάλλον)':
+   R.prom<T.prom?'είναι πολύ σιγανός σε σχέση με τον θόρυβο: φέρε το μικρόφωνο πιο κοντά':
+   R.attack>T.attack?'ξεκίνησε αργά, όχι απότομα σαν χτύπημα δοντιού (μάλλον ομιλία ή μουσική)':
+   R.alone<T.alone?'έχει πολλούς τόνους μαζί (μάλλον ομιλία ή μουσική)':
+   R.decay<T.decay||R.drift>T.drift?'δεν σβήνει σαν δόντι (μάλλον ομιλία, μουσική ή άλλος ήχος)':'δεν είναι καθαρός τόνος';
+  $('msg').textContent='Αγνοήθηκε: ο ήχος '+why+'.';$('msg').style.color='var(--mid)';return}
  $('hz').textContent=R.f.toFixed(1)+' Hz';$('note').textContent=nearest(R.f);
  if(testing){$('msg').textContent='Δοκιμαστικός ήχος: το μικρόφωνο ακούει σωστά.';$('msg').style.color='var(--ok)';return}
  const i=S.cur,m=(S.data[S.comb][i]=S.data[S.comb][i]||[]);
@@ -257,10 +326,11 @@ function drawSpec(){
  const c=$('spec'),dpr=window.devicePixelRatio||1,cw=Math.round(c.clientWidth*dpr),ch=Math.round(c.clientHeight*dpr);
  if(c.width!==cw||c.height!==ch){c.width=cw;c.height=ch}
  const g=c.getContext('2d'),W=c.width,H=c.height;g.clearRect(0,0,W,H);
- if(!lastSpec)return;const {mag,k0,f,lo,hi}=lastSpec;let mx=0;for(const v of mag)mx=Math.max(mx,v);
- g.strokeStyle='#b0306e';g.lineWidth=1.5*dpr;g.beginPath();
- for(let x=0;x<W;x++){const k=Math.floor(x/W*(mag.length-1)),v=10*Math.log10(mag[k]/mx+1e-9);const y=H-4*dpr-(Math.max(-60,v)+60)/60*(H-20*dpr);x?g.lineTo(x,y):g.moveTo(x,y)}
- g.stroke();const px=(f-lo)/(hi-lo)*W;g.strokeStyle='#2f8f4e';g.setLineDash([4,3]);g.beginPath();g.moveTo(px,0);g.lineTo(px,H);g.stroke();g.setLineDash([]);
+ if(!lastSpec)return;const {A,k0,k1,ref,f,lo,hi}=lastSpec;let mx=0;for(let k=k0;k<=k1;k++)mx=Math.max(mx,A[k]);
+ const Y=v=>H-4*dpr-(Math.max(-60,10*Math.log10(v/mx+1e-9))+60)/60*(H-20*dpr);
+ const line=(get,col)=>{g.strokeStyle=col;g.lineWidth=1.5*dpr;g.beginPath();for(let x=0;x<W;x++){const k=k0+Math.round(x/W*(k1-k0)),y=Y(get(k));x?g.lineTo(x,y):g.moveTo(x,y)}g.stroke()};
+ line(ref,'#b8b0bc');line(k=>A[k],'#b0306e');
+ const px=(f-lo)/(hi-lo)*W;g.strokeStyle='#2f8f4e';g.setLineDash([4,3]);g.beginPath();g.moveTo(px,0);g.lineTo(px,H);g.stroke();g.setLineDash([]);
  g.fillStyle='#76687c';g.font=(12*dpr)+'px system-ui';g.textBaseline='top';g.textAlign='left';g.fillText(lo.toFixed(0)+' Hz',4*dpr,4*dpr);g.textAlign='right';g.fillText(hi.toFixed(0)+' Hz',W-4*dpr,4*dpr)}
 
 $('start').onclick=async()=>{
@@ -276,10 +346,13 @@ $('start').onclick=async()=>{
    await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([code],{type:'application/javascript'})));
    const node=new AudioWorkletNode(ctx,'cap');node.port.onmessage=e=>onSamples(e.data);src.connect(node);node.connect(sink);
   }else{const sp=ctx.createScriptProcessor(1024,1,1);sp.onaudioprocess=e=>onSamples(e.inputBuffer.getChannelData(0));src.connect(sp);sp.connect(sink)}
+  $('noiseBtn').disabled=false;
   $('start').textContent='🎤 Ακούει…';$('start').disabled=true;$('startNote').textContent='Το μικρόφωνο ακούει. Η μπάρα δείχνει την ένταση.';
   $('msg').textContent='Χτύπα το δόντι '+(S.cur+1)+'.';$('msg').style.color='';
  }catch(e){ctx=null;$('startNote').textContent='Δεν ήταν δυνατή η πρόσβαση στο μικρόφωνο ('+(e.name||e)+'). Επίτρεψέ το στις ρυθμίσεις του browser και ξαναπροσπάθησε.';$('startNote').style.color='var(--bad)'}
 };
+$('noiseBtn').onclick=()=>{if(!ctx)return;BG=null;noiseRun={end:wr+Math.round(fs*2)};$('noiseBtn').disabled=true;
+ $('noiseNote').textContent='Μετράω τον θόρυβο… μείνε ήσυχα για 2 δευτερόλεπτα.';$('noiseNote').style.color=''};
 $('test').onclick=async()=>{
  if(!ctx){$('msg').textContent='Ξεκίνα πρώτα το μικρόφωνο.';return}
  const f=range(S.cur)[2],t=ctx.currentTime+.05,o=ctx.createOscillator(),g=ctx.createGain();
