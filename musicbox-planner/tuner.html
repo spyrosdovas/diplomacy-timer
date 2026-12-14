@@ -17,6 +17,7 @@ p{margin:.4em 0}
 button,select{font:inherit;min-height:44px;border-radius:12px;border:1px solid var(--line);background:#fff;color:var(--ink);padding:0 14px}
 button.main{background:var(--acc);color:#fff;border-color:var(--acc);font-weight:600}
 button:disabled{opacity:.45}
+button[hidden]{display:none}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .grow{flex:1 1 200px;min-width:0}
 select{max-width:100%;text-overflow:ellipsis}
@@ -65,6 +66,7 @@ td.ok{color:var(--ok);font-weight:600}td.mid{color:var(--mid);font-weight:600}td
    <option value="v4">Χτένι v4 (διορθωμένο από τις μετρήσεις)</option>
   </select>
   <button id="start" class="main">🎤 Ξεκίνα το μικρόφωνο</button>
+  <button id="stop" hidden>⏹ Κλείσε το μικρόφωνο</button>
  </div>
  <p class="mut" id="startNote">Θα σου ζητηθεί άδεια για το μικρόφωνο. Βάλε το κινητό 5–10 εκατοστά από το χτένι, σε ήσυχο δωμάτιο.</p>
  <div class="row">
@@ -226,7 +228,7 @@ const M=32768,RE=new Float64Array(M),IM=new Float64Array(M);
 let lastSpec=null;
 
 /* ---------- audio ---------- */
-let ctx=null,fs=48000,BUF=null,wr=0,floorE=0,warm=0,lastTrig=-1e9,pending=null,testUntil=0,hopAcc=0;
+let ctx=null,micStream=null,fs=48000,BUF=null,wr=0,floorE=0,warm=0,lastTrig=-1e9,pending=null,testUntil=0,hopAcc=0;
 const HOP=256;
 function onSamples(x){
  for(let k=0;k<x.length;k++){BUF[wr%BUF.length]=x[k];wr++}
@@ -368,7 +370,7 @@ function drawSpec(){
 $('start').onclick=async()=>{
  if(ctx){return}
  try{
-  const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+  const stream=micStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
   ctx=new (window.AudioContext||window.webkitAudioContext)();await ctx.resume();fs=ctx.sampleRate;BUF=new Float32Array(Math.round(fs*4));
   const src=ctx.createMediaStreamSource(stream),sink=ctx.createGain();sink.gain.value=0;sink.connect(ctx.destination);
   if(ctx.audioWorklet&&window.AudioWorkletNode){
@@ -379,10 +381,22 @@ $('start').onclick=async()=>{
    const node=new AudioWorkletNode(ctx,'cap');node.port.onmessage=e=>onSamples(e.data);src.connect(node);node.connect(sink);
   }else{const sp=ctx.createScriptProcessor(1024,1,1);sp.onaudioprocess=e=>onSamples(e.inputBuffer.getChannelData(0));src.connect(sp);sp.connect(sink)}
   $('noiseBtn').disabled=false;
-  $('start').textContent='🎤 Ακούει…';$('start').disabled=true;$('startNote').textContent='Το μικρόφωνο ακούει. Η μπάρα δείχνει την ένταση.';
+  $('start').textContent='🎤 Ακούει…';$('start').disabled=true;$('stop').hidden=false;$('startNote').textContent='Το μικρόφωνο ακούει. Η μπάρα δείχνει την ένταση.';
   $('msg').textContent='Χτύπα το δόντι '+(S.cur+1)+'.';$('msg').style.color='';
- }catch(e){ctx=null;$('startNote').textContent='Δεν ήταν δυνατή η πρόσβαση στο μικρόφωνο ('+(e.name||e)+'). Επίτρεψέ το στις ρυθμίσεις του browser και ξαναπροσπάθησε.';$('startNote').style.color='var(--bad)'}
+ }catch(e){stopMic(true);$('startNote').textContent='Δεν ήταν δυνατή η πρόσβαση στο μικρόφωνο ('+(e.name||e)+'). Επίτρεψέ το στις ρυθμίσεις του browser και ξαναπροσπάθησε.';$('startNote').style.color='var(--bad)'}
 };
+// turn the microphone off: the browser's microphone indicator goes away and nothing more is heard
+function stopMic(quiet){
+ if(micStream){for(const t of micStream.getTracks())t.stop();micStream=null}
+ if(ctx){ctx.close().catch(()=>{});ctx=null}
+ BUF=null;wr=0;hopAcc=0;warm=0;floorE=0;pending=null;noiseRun=null;BG=null;prevMag=null;fluxRef=0;lastFx=0;lastTrig=-1e9;
+ $('meterBar').style.width='0%';$('noiseBtn').disabled=true;$('stop').hidden=true;
+ $('start').disabled=false;$('start').textContent='🎤 Ξεκίνα το μικρόφωνο';
+ if(!quiet){$('startNote').textContent='Το μικρόφωνο έκλεισε. Οι μετρήσεις σου έμειναν.';$('startNote').style.color='';$('msg').textContent=''}}
+$('stop').onclick=()=>stopMic();
+// and when the page is left or put in the background
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&ctx)stopMic()});
+addEventListener('pagehide',()=>{if(ctx)stopMic(true)});
 $('noiseBtn').onclick=()=>{if(!ctx)return;BG=null;noiseRun={end:wr+Math.round(fs*2)};$('noiseBtn').disabled=true;
  $('noiseNote').textContent='Μετράω τον θόρυβο… μείνε ήσυχα για 2 δευτερόλεπτα.';$('noiseNote').style.color=''};
 $('test').onclick=async()=>{
