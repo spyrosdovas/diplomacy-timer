@@ -59,7 +59,7 @@ td.ok{color:var(--ok);font-weight:600}td.mid{color:var(--mid);font-weight:600}td
  <h2>1. Ρυθμίσεις</h2>
  <div class="row">
   <select id="comb" class="grow" aria-label="Ποιο χτένι">
-   <option value="tuned">Κουρδισμένο χτένι (comb_tuned)</option>
+   <option value="tuned">Κουρδισμένο χτένι (comb_tuned ή comb_reach)</option>
    <option value="orig">Αρχικό χτένι της Moeya</option>
   </select>
   <button id="start" class="main">🎤 Ξεκίνα το μικρόφωνο</button>
@@ -94,7 +94,12 @@ td.ok{color:var(--ok);font-weight:600}td.mid{color:var(--mid);font-weight:600}td
  <canvas id="spec" width="700" height="110" aria-label="Φάσμα του τελευταίου χτυπήματος"></canvas>
  <div id="meas" aria-live="polite"></div>
  <div class="row">
-  <label class="chk grow"><input type="checkbox" id="auto" checked> Πήγαινε μόνο του στο επόμενο δόντι μετά από 3 ίδιες μετρήσεις</label>
+  <select id="adv" class="grow" aria-label="Πότε πηγαίνει στο επόμενο δόντι">
+   <option value="agree3">Επόμενο δόντι μετά από 3 ίδιες μετρήσεις</option>
+   <option value="strip5">Ταινία κουρδίσματος: 5 χτυπήματα ανά δόντι</option>
+   <option value="strip3">Ταινία κουρδίσματος: 3 χτυπήματα ανά δόντι</option>
+   <option value="manual">Αλλάζω δόντι μόνος/μόνη μου</option>
+  </select>
  </div>
  <button id="test">🔊 Δοκιμαστικός ήχος</button>
  <p class="mut">Παίζει από το ηχείο έναν ήχο σαν δόντι, για να δεις ότι το μικρόφωνο ακούει. Δεν καταγράφεται.</p>
@@ -136,14 +141,16 @@ const $=id=>document.getElementById(id);
 const KEY='combTuner.v1';
 
 /* ---------- state ---------- */
-let S={comb:'tuned',cur:0,auto:true,strict:'near',data:{tuned:{},orig:{}}};
-try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&s.data)S=Object.assign(S,s)}catch(e){}
+let S={comb:'tuned',cur:0,adv:'agree3',strict:'near',data:{tuned:{},orig:{}}};
+try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&s.data){S=Object.assign(S,s);if(!s.adv)S.adv=s.auto===false?'manual':'agree3'}}catch(e){}
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
 const meas=i=>S.data[S.comb][i]||[];
 const median=a=>{const b=[...a].sort((x,y)=>x-y),n=b.length;return n?(n%2?b[(n-1)/2]:(b[n/2-1]+b[n/2])/2):NaN};
 const result=i=>{const m=meas(i);return m.length?median(m.map(x=>x.f)):NaN};
 // how far the whole comb sits from the model: the median ratio over the measured teeth
-function scale(){const r=[];for(let i=0;i<25;i++){const f=result(i);if(f)r.push(f/EXPECTED[S.comb][i])}return r.length?{s:median(r),n:r.length}:{s:1,n:0}}
+// on a tuning strip only this run's plucks count, so old readings (another print, another comb) cannot mislead it
+function scale(){const r=[],strip=typeof run!=='undefined'&&S.adv&&S.adv.startsWith('strip');
+ for(let i=0;i<25;i++){if(strip&&!run[i])continue;const f=result(i);if(f)r.push(f/EXPECTED[S.comb][i])}return r.length?{s:median(r),n:r.length}:{s:1,n:0}}
 // how far the whole comb sits from G4 = 392 Hz, and each tooth from the rest
 function offsets(){const c=[];for(let i=0;i<25;i++){const f=result(i);if(f)c.push(cents(f,ET(i)))}return c.length?median(c):0}
 const grade=d=>Math.abs(d)<=10?'ok':Math.abs(d)<=25?'mid':'bad';
@@ -170,7 +177,7 @@ function draw(){
  const off=offsets();$('chips').innerHTML='';
  for(let k=0;k<25;k++){const b=document.createElement('button'),f=result(k);
   b.innerHTML=`<b>${k+1}</b>${NAMES[k]}`;if(k===i)b.classList.add('cur');
-  if(f)b.classList.add(grade(cents(f,ET(k))-off));b.onclick=()=>{S.cur=k;save();draw()};$('chips').appendChild(b)}
+  if(f)b.classList.add(grade(cents(f,ET(k))-off));b.onclick=()=>{S.cur=k;run={};save();draw()};$('chips').appendChild(b)}
  // table
  let rows='',n=0,worst=0;
  for(let k=0;k<25;k++){const f=result(k);if(!f)continue;n++;const d=cents(f,ET(k))-off;worst=Math.max(worst,Math.abs(d));
@@ -178,13 +185,16 @@ function draw(){
  $('tbody').innerHTML=rows;
  $('summary').textContent=n?`${n} από 25 δόντια μετρημένα. Όλο το χτένι είναι ${fmtC(off)} cents από το κανονικό G4 = 392 Hz (αυτό δεν πειράζει). Μεγαλύτερη απόκλιση μεταξύ τους: ${worst.toFixed(0)} cents.`:'Δεν υπάρχουν ακόμη μετρήσεις.';
 }
-$('comb').value=S.comb;$('auto').checked=S.auto;$('strict').value=S.strict;
+$('comb').value=S.comb;$('adv').value=S.adv;$('strict').value=S.strict;
+// plucks counted per tooth in this run of a tuning strip
+let run={};
 $('strict').onchange=e=>{S.strict=e.target.value;save()};
 $('comb').onchange=e=>{S.comb=e.target.value;save();draw()};
-$('auto').onchange=e=>{S.auto=e.target.checked;save()};
-$('prev').onclick=()=>{if(S.cur>0){S.cur--;save();draw()}};
-$('next').onclick=()=>{if(S.cur<24){S.cur++;save();draw()}};
-$('reset').onclick=()=>{if(confirm('Να σβηστούν όλες οι μετρήσεις αυτού του χτενιού;')){S.data[S.comb]={};S.cur=0;save();draw()}};
+$('adv').onchange=e=>{S.adv=e.target.value;run={};save();
+ if(S.adv.startsWith('strip'))$('msg').textContent=`Βάλε την ταινία κουρδίσματος και γύρνα τη μανιβέλα αργά. Ξεκινάμε από το δόντι ${S.cur+1}.`};
+$('prev').onclick=()=>{if(S.cur>0){S.cur--;run={};save();draw()}};
+$('next').onclick=()=>{if(S.cur<24){S.cur++;run={};save();draw()}};
+$('reset').onclick=()=>{if(confirm('Να σβηστούν όλες οι μετρήσεις αυτού του χτενιού;')){S.data[S.comb]={};S.cur=0;run={};save();draw()}};
 function report(){
  const off=offsets(),d=new Date().toISOString().slice(0,10);
  let t=`Μετρήσεις χτενιού: ${S.comb==='tuned'?'κουρδισμένο (comb_tuned)':'αρχικό της Moeya'}, ${d}\n`;
@@ -314,13 +324,21 @@ function analyse(t0,env0){
   $('msg').textContent='Αγνοήθηκε: ο ήχος '+why+'.';$('msg').style.color='var(--mid)';return}
  $('hz').textContent=R.f.toFixed(1)+' Hz';$('note').textContent=nearest(R.f);
  if(testing){$('msg').textContent='Δοκιμαστικός ήχος: το μικρόφωνο ακούει σωστά.';$('msg').style.color='var(--ok)';return}
- const i=S.cur,m=(S.data[S.comb][i]=S.data[S.comb][i]||[]);
- const sc=scale();const far=sc.n>=2&&Math.abs(cents(R.f,EXPECTED[S.comb][i]*sc.s))>60;
+ const strip=S.adv==='strip5'?5:S.adv==='strip3'?3:0,sc=scale(),exp=k=>EXPECTED[S.comb][k]*sc.s;
+ let i=S.cur;
+ // on a tuning strip the notes come by themselves: once the comb's pitch is known, a pluck nearer
+ // the next tooth belongs to it (so one missed pluck does not shift every tooth after it)
+ if(strip&&i<24&&sc.n>=2&&Math.abs(cents(R.f,exp(i+1)))<Math.abs(cents(R.f,exp(i))))i=S.cur=i+1;
+ if(strip){run[i]=(run[i]||0)+1;if(run[i]===1)S.data[S.comb][i]=[]}   // a fresh run replaces that tooth's old readings
+ const m=(S.data[S.comb][i]=S.data[S.comb][i]||[]);
+ const far=sc.n>=2&&Math.abs(cents(R.f,exp(i)))>60;
  m.push({f:R.f});if(m.length>6)m.shift();save();
- $('msg').textContent=far?`Καταγράφηκε στο δόντι ${i+1}, αλλά απέχει πολύ από τα αναμενόμενα: μήπως χτύπησες γειτονικό δόντι;`:`Καταγράφηκε στο δόντι ${i+1} (${m.length}η μέτρηση).`;
+ $('msg').textContent=far?`Καταγράφηκε στο δόντι ${i+1}, αλλά απέχει πολύ από τα αναμενόμενα: μήπως χτύπησες γειτονικό δόντι;`:`Καταγράφηκε στο δόντι ${i+1} (${m.length}η μέτρηση${strip?' από '+strip:''}).`;
  $('msg').style.color=far?'var(--mid)':'var(--ok)';
- const med=median(m.map(x=>x.f)),agree=m.filter(x=>Math.abs(cents(x.f,med))<=12).length;
- if(S.auto&&agree>=3&&i<24&&!far){setTimeout(()=>{if(S.cur===i){S.cur=i+1;save();draw();$('msg').textContent=`Το δόντι ${i+1} είναι έτοιμο. Πάμε στο ${i+2}.`}},700)}
+ if(strip){if(run[i]>=strip&&i<24){S.cur=i+1;save();$('msg').textContent+=` Επόμενο: δόντι ${i+2}.`}
+  else if(run[i]>=strip)$('msg').textContent+=' Η ταινία τελείωσε: πάτα «Αντιγραφή».'}
+ else{const med=median(m.map(x=>x.f)),agree=m.filter(x=>Math.abs(cents(x.f,med))<=12).length;
+  if(S.adv==='agree3'&&agree>=3&&i<24&&!far){setTimeout(()=>{if(S.cur===i){S.cur=i+1;save();draw();$('msg').textContent=`Το δόντι ${i+1} είναι έτοιμο. Πάμε στο ${i+2}.`}},700)}}
  draw()}
 function drawSpec(){
  const c=$('spec'),dpr=window.devicePixelRatio||1,cw=Math.round(c.clientWidth*dpr),ch=Math.round(c.clientHeight*dpr);
